@@ -112,6 +112,11 @@ function renderPair(article,row,index){
    try{
     const url=await photoURLFor(path);if(!url)throw Error();
     pic.src=url;await pic.decode();
+    if(type==='pair'&&i===1&&pic.naturalHeight>pic.naturalWidth){
+     const backdrop=node('span');backdrop.className='rp-soft-fill';backdrop.setAttribute('aria-hidden','true');
+     backdrop.style.backgroundImage='url('+JSON.stringify(pic.src)+')';
+     frame.prepend(backdrop);frame.classList.add('rp-portrait-after');
+    }
     pic.classList.add('ready');frame.append(expand);
     if(!path.endsWith('-rp.jpg')||pic.naturalWidth/pic.naturalHeight<1.63||pic.naturalWidth/pic.naturalHeight>2.25)stamp(frame,pic);
     frame.onclick=()=>focusPhoto(i);
