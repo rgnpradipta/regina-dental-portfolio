@@ -12,3 +12,15 @@ main[data-view] .reveal{animation:none}.route-enter{animation:route-in .42s cubi
 @media(max-width:600px){.cv-heading{gap:12px}.cv-photo{width:72px;height:90px}}
 @media(prefers-reduced-motion:reduce){.route-will-reveal{opacity:1;transform:none}.route-enter,.progressive-in{animation:none!important}.route-indicator,.route-revealed{transition:none!important}}
 @media print{main[data-view]{min-height:0;animation:none!important}main[data-view] *{animation:none!important;opacity:1!important;transform:none!important}.cv-photo[hidden]{display:none!important}}
+
+/* V3.8 continuous motion */
+main[data-view].route-leaving{z-index:8;margin:0;overflow:hidden;max-height:100vh;pointer-events:none;background:var(--bg)}
+main[data-view] .motion-piece{animation:motion-piece-in .5s cubic-bezier(.19,1,.22,1) both;animation-delay:var(--step,0ms)}
+@keyframes motion-piece-in{from{opacity:0;transform:translate3d(var(--flow-x,0),16px,0) scale(.99)}to{opacity:1;transform:translate3d(0,0,0) scale(1)}}
+main[data-view] h1.motion-piece{animation-name:motion-title-in;animation-duration:.64s}
+@keyframes motion-title-in{from{opacity:0;clip-path:inset(0 0 100% 0);transform:translateY(12px)}to{opacity:1;clip-path:inset(0);transform:none}}
+.route-indicator{transition:transform .48s cubic-bezier(.22,1,.36,1),width .48s cubic-bezier(.22,1,.36,1),height .48s cubic-bezier(.22,1,.36,1)}
+.route-revealed{transition:opacity .56s ease,transform .56s cubic-bezier(.19,1,.22,1)}
+@media(hover:hover){.quick a:hover,.case:hover,.contact-card:hover{transform:translateY(-4px) scale(1.012)}.public-nav a:hover{color:var(--accent)}}
+@media(prefers-reduced-motion:reduce){main[data-view] .motion-piece{animation:none!important}main[data-view].route-leaving{display:none!important}}
+@media print{main[data-view].route-leaving{display:none!important}main[data-view] .motion-piece{animation:none!important;clip-path:none!important}}
