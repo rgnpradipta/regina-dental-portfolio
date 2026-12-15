@@ -1,3 +1,4 @@
+import {makeReveal} from './reveal.js?v=53';
 import {stampRP} from './rp-stamp.js?v=52';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
 const views=[...document.querySelectorAll('main[data-view]')],$=(root,s)=>root.querySelector(s),reduce=matchMedia('(prefers-reduced-motion: reduce)');
@@ -52,7 +53,7 @@ function renderPair(article,row,index){
  article.classList.add('rp-box','rp-'+type);
  const tray=node('div');tray.className='rp-tray';article.append(tray);
  const panels=[],buttons=[];
- const stack=type==='stack';
+ const stack=type==='stack',slider=type==='slider';
  let active=0;
  function choose(k){
   active=k;
@@ -98,8 +99,9 @@ function renderPair(article,row,index){
   frame.type='button';frame.className='rp-shot';label.className='rp-label';expand.className='rp-expand';expand.setAttribute('aria-hidden','true');
   frame.setAttribute('aria-label',(en?'Enlarge ':'Perbesar ')+labels[i]);
   panels.push(frame);tray.append(frame);
+  if(slider){frame.classList.add('rp-layer');frame.inert=true;}
   frame.onpointermove=e=>{
-   if(reduce.matches||e.pointerType!=='mouse')return;
+   if(slider||reduce.matches||e.pointerType!=='mouse')return;
    const b=frame.getBoundingClientRect(),x=(e.clientX-b.left)/b.width-.5,y=(e.clientY-b.top)/b.height-.5;
    frame.style.setProperty('--rx',(-y*8)+'deg');frame.style.setProperty('--ry',(x*9)+'deg');
   };
@@ -123,6 +125,25 @@ function renderPair(article,row,index){
    watch.observe(frame);
   }
  });
+ if(slider){
+  const range=makeReveal(tray,labels);
+  const opens=labels.map((label,i)=>{
+   const button=node('button',label);button.type='button';button.className='rp-open';
+   button.onclick=()=>{if(panels[i].querySelector('img'))focusPhoto(i);else panels[i].onclick?.()};
+   tray.append(button);return button;
+  });
+  function sync(){
+   let ready=true;
+   panels.forEach((p,i)=>{
+    const loaded=p.querySelector('img.ready'),failed=!p.querySelector('img')&&p.onclick;
+    opens[i].disabled=!loaded&&!failed;
+    opens[i].textContent=failed?(en?'Retry ':'Ulangi ')+labels[i]:labels[i];
+    if(!loaded)ready=false;
+   });
+   range.disabled=!ready;
+  }
+  panels.forEach(p=>p.addEventListener('settled',sync));sync();
+ }
  if(stack){buttons.push(...controls(article,choose));choose(0)}
  if(title){const heading=node('h2',title);heading.className='rp-action';article.append(heading)}
 }
@@ -130,7 +151,7 @@ function imageFor(path,alt){const image=node('img');image.alt=alt;image.loading=
 function renderFeatured(){const rows=caseData.rows.filter(r=>r.featured).slice(0,10);if(!rows.length)return;track.replaceChildren();$(home,'#cases .note').hidden=true;for(const r of rows){const a=node('a');a.className='case';a.href='cases.html';const art=node('div');art.className='art';if(r.cover_path)art.append(imageFor(r.cover_path,r.title_en));a.append(art,bilingual(node('b'),r.title_en,r.title_id));track.append(a)}}
 function showDocs(host,r,photos){
  const mode=r.documentation_layout,en=lang==='en';
- if(!photos.length||!['slider','carousel','timeline','single'].includes(mode))return false;
+ if(!photos.length||!['carousel','timeline','single'].includes(mode))return false;
  const caption=p=>tr(p,'caption'),img=p=>imageFor(p.file_path,caption(p)||tr(r,'title'));
  const fig=node('figure'),box=node('div'),cap=node('figcaption'),nav=node('div');
  fig.append(box,cap,nav);host.append(fig);
@@ -145,22 +166,7 @@ function showDocs(host,r,photos){
   const p=photos.find(x=>x.file_path===r.cover_path)||photos[0];
   box.append(img(p));cap.textContent=caption(p);return true;
  }
- if(mode==='slider'&&photos.length===2){
-  const [first,last]=photos,front=img(first),back=img(last),line=node('div'),range=node('input');
-  box.style.cssText='position:relative;overflow:hidden;border-radius:10px';
-  for(const image of [front,back])image.style.cssText='display:block;width:100%;height:100%;object-fit:contain;position:absolute;inset:0;margin:0;background:var(--sage,#e2ebe2)';
-  box.style.aspectRatio='4 / 3';
-  front.onload=()=>box.style.aspectRatio=front.naturalWidth+' / '+front.naturalHeight;
-  line.style.cssText='position:absolute;top:0;bottom:0;width:2px;background:white;box-shadow:0 0 4px #333';
-  const handle=node('span','↔');handle.style.cssText='position:absolute;top:50%;transform:translate(-50%,-50%);background:white;color:#365641;padding:7px;border-radius:50%';line.append(handle);
-  range.type='range';range.value='50';range.setAttribute('aria-label',en?'Compare before and after':'Bandingkan sebelum dan sesudah');
-  range.style.cssText='position:absolute;inset:0;opacity:0;margin:0;width:100%;height:100%;cursor:ew-resize;touch-action:pan-y';
-  range.onfocus=()=>box.style.outline='2px solid #698574';range.onblur=()=>box.style.outline='';
-  range.oninput=()=>{line.style.left=range.value+'%';front.style.clipPath='inset(0 '+(100-range.value)+'% 0 0)'};
-  box.append(back,front,line,range);range.oninput();
-  cap.textContent=[(en?'Before':'Sebelum'),caption(first),'↔',(en?'After':'Sesudah'),caption(last)].filter(Boolean).join(' ');
-  return true;
- }
+
  let i=0;const timeline=mode==='timeline',controls=[];
  function select(j){
   i=(j+photos.length)%photos.length;
@@ -176,6 +182,6 @@ function showDocs(host,r,photos){
  }
  select(0);return true;
 }
-function renderCases(){if(!caseData)return;const seq=++renderGeneration,host=$(cases,'#case-grid'),filter=$(cases,'#filter').value;host.replaceChildren();const rows=caseData.rows.filter(r=>!filter||r.category_id===filter);bilingual($(cases,'#heading'),'Clinical Cases.','Kasus Klinis.');bilingual($(cases,'#lead'),'Selected clinical documentation and treatment outcomes.','Dokumentasi klinis dan hasil perawatan pilihan.');$(cases,'#case-status').textContent=rows.length?'':lang==='en'?'No published cases yet.':'Belum ada kasus yang dipublikasikan.';for(const [i,r] of rows.entries()){const a=node('article');if(!reduce.matches&&current==='cases'){a.classList.add('progressive-in');a.style.setProperty('--step',Math.min(i,6)*50+'ms')}if(['pair','stack','forest'].includes(r.documentation_layout)&&r.case_images?.length===2){renderPair(a,r,i);host.append(a);continue}if(r.cover_path)a.append(imageFor(r.cover_path,tr(r,'title')));const cat=caseData.categories.find(x=>x.id===r.category_id);if(cat)a.append(node('small',tr(cat,'name')));a.append(node('h2',tr(r,'title')),node('p',tr(r,'description')));const details=node('details');details.append(node('summary',lang==='en'?'View documentation':'Lihat dokumentasi'));details.addEventListener('toggle',async()=>{if(!details.open||details.dataset.loaded)return;details.dataset.loaded='1';try{const c=await client(),q=await c.from('case_images').select('file_path,caption_en,caption_id,sort_order').eq('case_id',r.id).order('sort_order');if(q.error)throw q.error;if(seq!==renderGeneration)return;if(showDocs(details,r,q.data||[]))return;for(const p of q.data||[]){const fig=node('figure');fig.append(imageFor(p.file_path,tr(p,'caption')||'Clinical documentation'),node('figcaption',tr(p,'caption')));details.append(fig)}if(!q.data?.length)details.append(node('p',lang==='en'?'No additional images.':'Tidak ada foto tambahan.'))}catch(e){delete details.dataset.loaded;details.append(node('p','Unable to load images.'))}});a.append(details);host.append(a)}}
+function renderCases(){if(!caseData)return;const seq=++renderGeneration,host=$(cases,'#case-grid'),filter=$(cases,'#filter').value;host.replaceChildren();const rows=caseData.rows.filter(r=>!filter||r.category_id===filter);bilingual($(cases,'#heading'),'Clinical Cases.','Kasus Klinis.');bilingual($(cases,'#lead'),'Selected clinical documentation and treatment outcomes.','Dokumentasi klinis dan hasil perawatan pilihan.');$(cases,'#case-status').textContent=rows.length?'':lang==='en'?'No published cases yet.':'Belum ada kasus yang dipublikasikan.';for(const [i,r] of rows.entries()){const a=node('article');if(!reduce.matches&&current==='cases'){a.classList.add('progressive-in');a.style.setProperty('--step',Math.min(i,6)*50+'ms')}if(['pair','stack','slider'].includes(r.documentation_layout)&&r.case_images?.length===2){renderPair(a,r,i);host.append(a);continue}if(r.cover_path)a.append(imageFor(r.cover_path,tr(r,'title')));const cat=caseData.categories.find(x=>x.id===r.category_id);if(cat)a.append(node('small',tr(cat,'name')));a.append(node('h2',tr(r,'title')),node('p',tr(r,'description')));const details=node('details');details.append(node('summary',lang==='en'?'View documentation':'Lihat dokumentasi'));details.addEventListener('toggle',async()=>{if(!details.open||details.dataset.loaded)return;details.dataset.loaded='1';try{const c=await client(),q=await c.from('case_images').select('file_path,caption_en,caption_id,sort_order').eq('case_id',r.id).order('sort_order');if(q.error)throw q.error;if(seq!==renderGeneration)return;if(showDocs(details,r,q.data||[]))return;for(const p of q.data||[]){const fig=node('figure');fig.append(imageFor(p.file_path,tr(p,'caption')||'Clinical documentation'),node('figcaption',tr(p,'caption')));details.append(fig)}if(!q.data?.length)details.append(node('p',lang==='en'?'No additional images.':'Tidak ada foto tambahan.'))}catch(e){delete details.dataset.loaded;details.append(node('p','Unable to load images.'))}});a.append(details);host.append(a)}}
 $(cases,'#filter').onchange=renderCases;
 translations();history.replaceState({route:current},'',location.href);show(current,{scroll:false});loadContact();refreshProfile();loadCases();
