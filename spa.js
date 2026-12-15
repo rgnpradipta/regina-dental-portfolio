@@ -1,3 +1,4 @@
+import {stampRP} from './rp-stamp.js?v=52';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
 const views=[...document.querySelectorAll('main[data-view]')],$=(root,s)=>root.querySelector(s),reduce=matchMedia('(prefers-reduced-motion: reduce)');
 const routes=['home','cases','cv','contact'],files={home:'index.html',cases:'cases.html',cv:'cv.html',contact:'contact.html'},titles={home:'drg. Regina Pradipta | Dental Portfolio',cases:'Clinical Cases | Regina Dental Portfolio',cv:'CV | drg. Regina Pradipta',contact:'Contact | drg. Regina Pradipta'};
@@ -33,7 +34,7 @@ async function refreshProfile(){if(profilePromise&&Date.now()-profileTime<240000
 function applyContact(){const email=typeof settings.email==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(settings.email)?settings.email:'',ig=typeof settings.instagram==='string'&&/^[A-Za-z0-9_.]{1,30}$/.test(settings.instagram)?settings.instagram:'';const a=$(home,'.contact-links a'),b=$(home,'#instagram-link'),ce=$(contact,'#email'),ci=$(contact,'#instagram');for(const x of [a,ce]){x.hidden=!email;if(email)x.href='mailto:'+email;else x.removeAttribute('href')}$(contact,'#email-address').textContent=email;for(const x of [b,ci]){x.hidden=!ig;if(ig)x.href='https://www.instagram.com/'+ig+'/';else x.removeAttribute('href')}if(ig){const el=$(contact,'#instagram-address');delete el.dataset.en;delete el.dataset.id;el.textContent='@'+ig}$(cv,'#download').textContent=settings.cv_path?'Download CV PDF ↓':'Save as PDF / Print ↓'}
 async function loadContact(){if(!contactPromise)contactPromise=(async()=>{try{const c=await client(),r=await c.from('website_copy').select('settings').eq('content_key','public_contact_cv').eq('status','published').maybeSingle();if(r.error)throw r.error;settings=r.data?.settings||{};applyContact()}catch(e){contactPromise=null;$(contact,'#contact-status').textContent='Contact details could not be loaded.'}})();return contactPromise}
 $(cv,'#download').onclick=async()=>{if(!settings.cv_path){window.print();return}const button=$(cv,'#download');button.disabled=true;try{const c=await client(),r=await c.storage.from('documents').createSignedUrl(settings.cv_path,300,{download:'CV-Regina-Pradipta.pdf'});if(r.error)throw r.error;location.href=r.data.signedUrl}catch(e){window.print()}finally{button.disabled=false}};
-async function loadCases(){if(casePromise)return casePromise;casePromise=(async()=>{try{const c=await client(),[a,b]=await Promise.all([c.from('clinical_cases').select('id,title_en,title_id,description_en,description_id,category_id,cover_path,documentation_layout,featured,case_images(file_path,sort_order)').eq('status','published').eq('publication_confirmed',true).order('sort_order'),c.from('categories').select('id,name_en,name_id').eq('status','published').order('sort_order')]);if(a.error||b.error)throw a.error||b.error;caseData={rows:a.data||[],categories:b.data||[]};const filter=$(cases,'#filter');for(const x of caseData.categories)filter.add(new Option(x.name_en+' / '+(x.name_id||x.name_en),x.id));renderCases();renderFeatured()}catch(e){casePromise=null;$(cases,'#case-status').textContent='Unable to load cases / Kasus tidak dapat dimuat.'}})();return casePromise}
+async function loadCases(){if(casePromise)return casePromise;casePromise=(async()=>{try{const c=await client(),[a,b]=await Promise.all([c.from('clinical_cases').select('id,title_en,title_id,description_en,description_id,category_id,cover_path,documentation_layout,featured,case_images(file_path,sort_order,caption_en,caption_id)').eq('status','published').eq('publication_confirmed',true).order('sort_order'),c.from('categories').select('id,name_en,name_id').eq('status','published').order('sort_order')]);if(a.error||b.error)throw a.error||b.error;caseData={rows:a.data||[],categories:b.data||[]};const filter=$(cases,'#filter');for(const x of caseData.categories)filter.add(new Option(x.name_en+' / '+(x.name_id||x.name_en),x.id));renderCases();renderFeatured()}catch(e){casePromise=null;$(cases,'#case-status').textContent='Unable to load cases / Kasus tidak dapat dimuat.'}})();return casePromise}
 const tr=(r,k)=>r[k+'_'+lang]||r[k+'_en']||'';
 const photoRequests=new Map();
 function photoURLFor(path){
@@ -47,7 +48,7 @@ function photoURLFor(path){
 function renderPair(article,row,index){
  const type=row.documentation_layout,en=lang==='en',labels=en?['Before','After']:['Sebelum','Sesudah'];
  const photos=[...row.case_images].sort((a,b)=>a.sort_order-b.sort_order);
- const description=tr(row,'description')||row.description_id;
+ const title=tr(row,'title')||row.title_id;
  article.classList.add('rp-box','rp-'+type);
  const tray=node('div');tray.className='rp-tray';article.append(tray);
  const panels=[],buttons=[];
@@ -67,9 +68,9 @@ function renderPair(article,row,index){
   const close=node('button','×');close.type='button';close.className='rp-close';close.setAttribute('aria-label',en?'Close':'Tutup');close.onclick=()=>modal.close();
   const stage=node('div');stage.className='rp-big';modal.append(close,stage);
   const switches=controls(modal,show);
-  if(description)modal.append(node('p',description));
+  const detail=node('p');detail.setAttribute('aria-live','polite');modal.append(detail);
   function show(i){
-   k=i;switches.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===k)));
+   k=i;detail.textContent=tr(photos[k],'caption')||photos[k].caption_id||'';detail.hidden=!detail.textContent;switches.forEach((b,j)=>b.setAttribute('aria-pressed',String(j===k)));
    const original=panels[k].querySelector('img');
    if(!original?.classList.contains('ready')){
     stage.replaceChildren(node('span',en?'Loading…':'Memuat…'));
@@ -79,14 +80,19 @@ function renderPair(article,row,index){
     return;
    }
    const pic=original.cloneNode();pic.style.transform='none';stage.replaceChildren(pic);
-   if(!photos[k].file_path.endsWith('-rp.jpg'))stamp(stage);
+   if(!photos[k].file_path.endsWith('-rp.jpg'))stamp(stage,original);
   }
   modal.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowLeft')show(1-k)};
   modal.onclick=e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()}};
   modal.onclose=()=>{modal.remove();if(stack)choose(k)};
   document.body.append(modal);modal.showModal();show(k);
  }
- function stamp(host){const mark=node('span','© Regina Pradipta');mark.className='rp-mark';host.append(mark)}
+ function stamp(host,source){
+  const mark=node('canvas'),scale=Math.min(1,1440/Math.max(source.naturalWidth,source.naturalHeight));
+  mark.width=Math.max(1,Math.round(source.naturalWidth*scale));mark.height=Math.max(1,Math.round(source.naturalHeight*scale));
+  mark.className='rp-mark';mark.setAttribute('aria-hidden','true');
+  stampRP(mark.getContext('2d'),mark.width,mark.height);host.append(mark);
+ }
  photos.forEach(({file_path:path},i)=>{
   const frame=node('button'),label=node('span',labels[i]),expand=node('span','↗');
   frame.type='button';frame.className='rp-shot';label.className='rp-label';expand.className='rp-expand';expand.setAttribute('aria-hidden','true');
@@ -105,7 +111,7 @@ function renderPair(article,row,index){
     const url=await photoURLFor(path);if(!url)throw Error();
     pic.src=url;await pic.decode();
     pic.classList.add('ready');frame.append(expand);
-    if(!path.endsWith('-rp.jpg'))stamp(frame);
+    if(!path.endsWith('-rp.jpg'))stamp(frame,pic);
     frame.onclick=()=>focusPhoto(i);
    }catch{
     photoRequests.delete(path);frame.replaceChildren(label,node('span',en?'Retry':'Muat ulang'));frame.onclick=display;
@@ -118,7 +124,7 @@ function renderPair(article,row,index){
   }
  });
  if(stack){buttons.push(...controls(article,choose));choose(0)}
- if(description)article.append(node('p',description));
+ if(title){const heading=node('h2',title);heading.className='rp-action';article.append(heading)}
 }
 function imageFor(path,alt){const image=node('img');image.alt=alt;image.loading='lazy';image.decoding='async';photoURLFor(path).then(u=>{if(u)image.src=u}).catch(()=>{});return image}
 function renderFeatured(){const rows=caseData.rows.filter(r=>r.featured).slice(0,10);if(!rows.length)return;track.replaceChildren();$(home,'#cases .note').hidden=true;for(const r of rows){const a=node('a');a.className='case';a.href='cases.html';const art=node('div');art.className='art';if(r.cover_path)art.append(imageFor(r.cover_path,r.title_en));a.append(art,bilingual(node('b'),r.title_en,r.title_id));track.append(a)}}
