@@ -35,7 +35,7 @@ function renderPhotos(){previewSlider();
  for(const choice of document.querySelectorAll('[data-design]'))choice.querySelectorAll('i').forEach((el,i)=>{el.style.backgroundImage=photos[i]?.url?'url('+JSON.stringify(photos[i].url)+')':''});
 $('drop-status').textContent=photos.length?photos.length+' foto siap ditinjau. Klik Simpan kasus untuk menyimpan.':'Belum ada foto dipilih.';const host=$('photos');host.replaceChildren();photos.forEach((p,i)=>{const el=document.createElement('div');el.className='photo-row';const img=document.createElement('img');img.alt='Preview foto '+(i+1);if(p.url)img.src=p.url;el.append(img);const cropButton=document.createElement('button');cropButton.type='button';cropButton.className='crop-open';cropButton.textContent=p.cropState?'Edit crop / zoom':'Crop / zoom foto';cropButton.onclick=()=>openCrop(p);el.append(cropButton);for(const k of ['caption_en','caption_id']){const label=document.createElement('label');label.textContent=(i===0?'Deskripsi Before':i===1?'Deskripsi After':'Keterangan foto '+(i+1))+(k==='caption_en'?' · EN':' · ID');const input=document.createElement('textarea');input.rows=3;input.maxLength=250;input.value=p[k]||'';input.oninput=()=>{p[k]=input.value;dirty=true};label.append(input);el.append(label)}const cover=document.createElement('label');cover.className='check';const radio=document.createElement('input');radio.type='radio';radio.name='cover-pick';radio.checked=p.cover;radio.onchange=()=>{photos.forEach(x=>x.cover=x===p);dirty=true};cover.append(radio,document.createTextNode(' Cover'));el.append(cover);const actions=document.createElement('div');actions.className='photo-actions';for(const [label,fn] of [['↑',()=>{if(i>0)[photos[i-1],photos[i]]=[photos[i],photos[i-1]]}],['↓',()=>{if(i<photos.length-1)[photos[i+1],photos[i]]=[photos[i],photos[i+1]]}],['Lepaskan',()=>{if(p.url?.startsWith('blob:'))URL.revokeObjectURL(p.url);photos.splice(i,1);if(!photos.some(x=>x.cover)&&photos.length)photos[0].cover=true}]] ){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=()=>{fn();dirty=true;renderPhotos()};actions.append(b)}el.append(actions);host.append(el)})}
 // Local crop editor: no image leaves the browser before Save case.
-async function openCrop(p){
+async function openCrop(p,onApply=renderPhotos,onError=say){
  if(busy||fields.disabled)return;
  const dlg=$('crop-dialog'),cv=$('crop-canvas'),ctx=cv.getContext('2d'),zoom=$('crop-zoom'),ratio=$('crop-ratio'),msg=$('crop-message');
  busy=true;fields.disabled=true;let sourceURL,im=new Image(),active=false,drag=null;
@@ -68,11 +68,11 @@ async function openCrop(p){
  const out=document.createElement('canvas'),scale=Math.min(1,2400/Math.max(sw,sh));out.width=Math.max(1,Math.round(sw*scale));out.height=Math.max(1,Math.round(sh*scale));
  const oc=out.getContext('2d');oc.fillStyle='#fff';oc.fillRect(0,0,out.width,out.height);oc.drawImage(im,sx,sy,sw,sh,0,0,out.width,out.height);
  const blob=await new Promise((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('Crop gagal')),'image/jpeg',.96));
- const newURL=URL.createObjectURL(blob);if(p.url?.startsWith('blob:'))URL.revokeObjectURL(p.url);p.cropSource=source;p.cropState={ratio:ratio.value,z,cx,cy};p.file=blob;p.url=newURL;dirty=true;dlg.close();renderPhotos();
+ const newURL=URL.createObjectURL(blob);if(p.url?.startsWith('blob:'))URL.revokeObjectURL(p.url);p.cropSource=source;p.cropState={ratio:ratio.value,z,cx,cy};p.file=blob;p.url=newURL;if(onApply===renderPhotos)dirty=true;dlg.close();onApply();
  }catch(e){msg.textContent=fail(e)}finally{$('crop-apply').disabled=false;$('crop-cancel').disabled=false}};
  dlg.oncancel=e=>{if($('crop-apply').disabled)e.preventDefault()};
  dlg.showModal();active=true;draw();await new Promise(resolve=>dlg.addEventListener('close',resolve,{once:true}));
- }catch(e){say('Editor foto gagal: '+fail(e))}finally{active=false;drag=null;if(sourceURL)URL.revokeObjectURL(sourceURL);busy=false;fields.disabled=false}
+ }catch(e){onError('Editor foto gagal: '+fail(e))}finally{active=false;drag=null;if(sourceURL)URL.revokeObjectURL(sourceURL);busy=false;fields.disabled=false}
 }
 
 const drop=$('drop');let selecting=false,dragDepth=0;
@@ -110,4 +110,7 @@ async function translateAll(from,to){if(busy||translating)return;const jobs=targ
 $('translate-en').onclick=()=>translateAll('id','en');$('translate-id').onclick=()=>translateAll('en','id');
 
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
-(async()=>{try{c=await clientForPortfolio();if(!await isAdmin(c)){location.replace('admin.html');return}$('gate').hidden=true;$('work').hidden=false;await categories();await list();c.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){dirty=false;location.replace('admin.html')}})}catch(e){$('gate').hidden=false;$('gate').textContent='Gagal membuka editor: '+fail(e)}})();
+(async()=>{try{c=await clientForPortfolio();if(!await isAdmin(c)){location.replace('admin.html');return}$('gate').hidden=true;$('work').hidden=false;await categories();await list();initBatch();c.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT'){dirty=false;location.replace('admin.html')}})}catch(e){$('gate').hidden=false;$('gate').textContent='Gagal membuka editor: '+fail(e)}})();
+function initBatch(){
+ import('./batch.js?v=54').then(({mountBatch})=>mountBatch({c,isAdmin,assert,cleanImage,openCrop,exact,list,blocked:()=>busy||selecting||translating})).catch(()=>{$('many-mode').textContent='Muat ulang Upload Banyak Kasus';$('many-mode').onclick=()=>location.reload()});
+}
