@@ -1,0 +1,14 @@
+/* V3.7 single-document progressive motion */
+[hidden]{display:none!important}
+@view-transition{navigation:none}
+main[data-view]{view-transition-name:none;min-height:65vh}
+.public-nav,.bottom{isolation:isolate}.public-nav{position:relative}
+.route-indicator{position:absolute;left:0;top:0;z-index:0;background:var(--sage);border-radius:11px;pointer-events:none;transition:transform .38s cubic-bezier(.2,.85,.25,1),width .38s cubic-bezier(.2,.85,.25,1),height .38s cubic-bezier(.2,.85,.25,1);opacity:0}
+.route-indicator.ready{opacity:1}.public-nav a,.bottom a{position:relative;z-index:1}.public-nav.has-indicator a[aria-current=page],.bottom.has-indicator a[aria-current=page]{background:transparent}
+main[data-view] .reveal{animation:none}.route-enter{animation:route-in .42s cubic-bezier(.2,.8,.2,1) both}.progressive-in{animation:progress-in .52s cubic-bezier(.18,.82,.22,1) both;animation-delay:var(--step,0ms)}
+@keyframes route-in{from{opacity:.72;transform:translateY(5px)}to{opacity:1;transform:none}}@keyframes progress-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.route-will-reveal{opacity:0;transform:translateY(12px)}.route-revealed{opacity:1;transform:none;transition:opacity .52s ease,transform .52s cubic-bezier(.18,.82,.22,1)}
+#case-grid article{content-visibility:auto;contain-intrinsic-size:auto 340px}.art img{width:100%;height:100%;object-fit:cover}.cv-heading{display:flex;align-items:center;gap:24px}.cv-photo{width:105px;height:130px;object-fit:cover;object-position:50% 35%;border-radius:10px;background:var(--sage)}.cv-heading h1{margin:0 0 8px}.route-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.public-nav a:focus-visible,.bottom a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){.cv-heading{gap:12px}.cv-photo{width:72px;height:90px}}
+@media(prefers-reduced-motion:reduce){.route-will-reveal{opacity:1;transform:none}.route-enter,.progressive-in{animation:none!important}.route-indicator,.route-revealed{transition:none!important}}
+@media print{main[data-view]{min-height:0;animation:none!important}main[data-view] *{animation:none!important;opacity:1!important;transform:none!important}.cv-photo[hidden]{display:none!important}}
