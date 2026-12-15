@@ -101,5 +101,5 @@ body:has(.rp-light[open]){overflow:hidden}
 #case-grid .rp-shot img,#case-grid .rp-shot .rp-mark{object-fit:cover;object-position:50% 50%}
 @media(max-width:600px){.proc-head{gap:6px}.proc-head button{width:34px;height:34px}.proc-head span{font-size:11px}#case-grid .proc-row{margin:18px 0 26px}}
 
-#case-grid .rp-portrait-after .rp-soft-fill{position:absolute;inset:-14%;background-size:cover;background-position:center;filter:blur(15px) brightness(.92);pointer-events:none}
-#case-grid .rp-shot.rp-portrait-after img{width:72%;left:14%;right:auto;object-position:50% 51%;mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);-webkit-mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent)}
+#case-grid .rp-pair-portrait .rp-soft-fill{position:absolute;inset:-14%;background-size:cover;background-position:center;filter:blur(15px) brightness(.92);pointer-events:none}
+#case-grid .rp-shot.rp-pair-portrait img{width:72%;left:14%;right:auto;object-position:50% 51%;mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);-webkit-mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent)}
