@@ -133,8 +133,8 @@ export function mountBatch({c,isAdmin,assert,cleanImage,openCrop,exact,list,bloc
    }
    const form=el('fieldset');form.disabled=!!r.started;
    const meta=el('div','','batch-cols');
-   field(meta,'Judul ID',null,r.title_id,v=>r.title_id=v,180);
-   field(meta,'Judul EN *',null,r.title_en,v=>r.title_en=v,180);
+   field(meta,'Judul ID',null,r.title_id,v=>r.title_id=v,180).setAttribute('list','titles-id');
+   field(meta,'Judul EN *',null,r.title_en,v=>r.title_en=v,180).setAttribute('list','titles-en');
    field(meta,'Kategori',cats(),r.category,v=>r.category=v);
    field(meta,'Documentation Layout',layouts,r.layout,v=>r.layout=v);
    const pair=el('div','','batch-cols');pair.append(slot(r,0),slot(r,1));
