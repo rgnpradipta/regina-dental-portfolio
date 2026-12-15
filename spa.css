@@ -47,3 +47,6 @@ main[data-view]:focus{outline:none}
 }
 @media(prefers-reduced-motion:reduce){.bottom .dock-icon,.bottom .route-indicator{transition:none!important}}
 @media print{.bottom{display:none!important}}
+
+/* Compact icon-only home contact links */
+#contact .contact-links a{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;padding:0;border-radius:12px;color:var(--accent);transition:transform .22s var(--motion-ease),background-color .22s,color .22s}#contact .contact-links a svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#contact .contact-links a:hover{background:var(--accent);color:var(--bg);transform:translateY(-2px)}#contact .contact-links a:active{transform:scale(.94)}#contact .contact-links a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
