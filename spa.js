@@ -33,9 +33,50 @@ async function refreshProfile(){if(profilePromise&&Date.now()-profileTime<240000
 function applyContact(){const email=typeof settings.email==='string'&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(settings.email)?settings.email:'',ig=typeof settings.instagram==='string'&&/^[A-Za-z0-9_.]{1,30}$/.test(settings.instagram)?settings.instagram:'';const a=$(home,'.contact-links a'),b=$(home,'#instagram-link'),ce=$(contact,'#email'),ci=$(contact,'#instagram');for(const x of [a,ce]){x.hidden=!email;if(email)x.href='mailto:'+email;else x.removeAttribute('href')}$(contact,'#email-address').textContent=email;for(const x of [b,ci]){x.hidden=!ig;if(ig)x.href='https://www.instagram.com/'+ig+'/';else x.removeAttribute('href')}if(ig){const el=$(contact,'#instagram-address');delete el.dataset.en;delete el.dataset.id;el.textContent='@'+ig}$(cv,'#download').textContent=settings.cv_path?'Download CV PDF ↓':'Save as PDF / Print ↓'}
 async function loadContact(){if(!contactPromise)contactPromise=(async()=>{try{const c=await client(),r=await c.from('website_copy').select('settings').eq('content_key','public_contact_cv').eq('status','published').maybeSingle();if(r.error)throw r.error;settings=r.data?.settings||{};applyContact()}catch(e){contactPromise=null;$(contact,'#contact-status').textContent='Contact details could not be loaded.'}})();return contactPromise}
 $(cv,'#download').onclick=async()=>{if(!settings.cv_path){window.print();return}const button=$(cv,'#download');button.disabled=true;try{const c=await client(),r=await c.storage.from('documents').createSignedUrl(settings.cv_path,300,{download:'CV-Regina-Pradipta.pdf'});if(r.error)throw r.error;location.href=r.data.signedUrl}catch(e){window.print()}finally{button.disabled=false}};
-async function loadCases(){if(casePromise)return casePromise;casePromise=(async()=>{try{const c=await client(),[a,b]=await Promise.all([c.from('clinical_cases').select('id,title_en,title_id,description_en,description_id,category_id,cover_path,documentation_layout,featured').eq('status','published').eq('publication_confirmed',true).order('sort_order'),c.from('categories').select('id,name_en,name_id').eq('status','published').order('sort_order')]);if(a.error||b.error)throw a.error||b.error;caseData={rows:a.data||[],categories:b.data||[]};const filter=$(cases,'#filter');for(const x of caseData.categories)filter.add(new Option(x.name_en+' / '+(x.name_id||x.name_en),x.id));renderCases();renderFeatured()}catch(e){casePromise=null;$(cases,'#case-status').textContent='Unable to load cases / Kasus tidak dapat dimuat.'}})();return casePromise}
+async function loadCases(){if(casePromise)return casePromise;casePromise=(async()=>{try{const c=await client(),[a,b]=await Promise.all([c.from('clinical_cases').select('id,title_en,title_id,description_en,description_id,category_id,cover_path,documentation_layout,featured,case_images(file_path,sort_order)').eq('status','published').eq('publication_confirmed',true).order('sort_order'),c.from('categories').select('id,name_en,name_id').eq('status','published').order('sort_order')]);if(a.error||b.error)throw a.error||b.error;caseData={rows:a.data||[],categories:b.data||[]};const filter=$(cases,'#filter');for(const x of caseData.categories)filter.add(new Option(x.name_en+' / '+(x.name_id||x.name_en),x.id));renderCases();renderFeatured()}catch(e){casePromise=null;$(cases,'#case-status').textContent='Unable to load cases / Kasus tidak dapat dimuat.'}})();return casePromise}
 const tr=(r,k)=>r[k+'_'+lang]||r[k+'_en']||'';
-function imageFor(path,alt){const image=node('img');image.alt=alt;image.loading='lazy';image.decoding='async';signed('clinical-photos',path).then(u=>{if(u)image.src=u}).catch(()=>{});return image}
+const photoRequests=new Map();
+function photoURLFor(path){
+ const old=photoRequests.get(path);
+ if(old&&old.until>Date.now())return old.request;
+ const request=signed('clinical-photos',path).catch(()=>null);
+ photoRequests.set(path,{request,until:Date.now()+240000});
+ request.then(url=>{if(!url&&photoRequests.get(path)?.request===request)photoRequests.delete(path)});
+ return request;
+}
+function renderPair(article,row,index){
+ article.classList.add('photo-pair');
+ const labels=lang==='en'?['Before','After']:['Sebelum','Sesudah'];
+ const photos=[...row.case_images].sort((a,b)=>a.sort_order-b.sort_order);
+ photos.forEach(({file_path:path},i)=>{
+  const frame=node('figure'),label=node('figcaption',labels[i]);
+  article.append(frame);
+  async function display(){
+   const pic=node('img');pic.alt=labels[i]+' — '+tr(row,'title');
+   pic.decoding='async';pic.loading='eager';
+   if(index===0)pic.fetchPriority='high';
+   frame.replaceChildren(pic,label);frame.setAttribute('aria-busy','true');
+   try{
+    const url=await photoURLFor(path);
+    if(!url)throw Error();
+    pic.src=url;
+    await pic.decode();
+    frame.style.aspectRatio=pic.naturalWidth+' / '+pic.naturalHeight;
+    pic.classList.add('ready');
+   }catch{
+    photoRequests.delete(path);
+    const retry=node('button',lang==='en'?'Retry':'Muat ulang');
+    retry.type='button';retry.onclick=display;frame.replaceChildren(label,retry);
+   }finally{frame.removeAttribute('aria-busy')}
+  }
+  if(index===0&&current==='cases'||!('IntersectionObserver' in window))display();
+  else{
+   const watch=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){watch.disconnect();display()}},{rootMargin:'500px'});
+   watch.observe(frame);
+  }
+ });
+}
+function imageFor(path,alt){const image=node('img');image.alt=alt;image.loading='lazy';image.decoding='async';photoURLFor(path).then(u=>{if(u)image.src=u}).catch(()=>{});return image}
 function renderFeatured(){const rows=caseData.rows.filter(r=>r.featured).slice(0,10);if(!rows.length)return;track.replaceChildren();$(home,'#cases .note').hidden=true;for(const r of rows){const a=node('a');a.className='case';a.href='cases.html';const art=node('div');art.className='art';if(r.cover_path)art.append(imageFor(r.cover_path,r.title_en));a.append(art,bilingual(node('b'),r.title_en,r.title_id));track.append(a)}}
 function showDocs(host,r,photos){
  const mode=r.documentation_layout,en=lang==='en';
@@ -85,6 +126,6 @@ function showDocs(host,r,photos){
  }
  select(0);return true;
 }
-function renderCases(){if(!caseData)return;const seq=++renderGeneration,host=$(cases,'#case-grid'),filter=$(cases,'#filter').value;host.replaceChildren();const rows=caseData.rows.filter(r=>!filter||r.category_id===filter);bilingual($(cases,'#heading'),'Clinical Cases.','Kasus Klinis.');bilingual($(cases,'#lead'),'Selected clinical documentation and treatment outcomes.','Dokumentasi klinis dan hasil perawatan pilihan.');$(cases,'#case-status').textContent=rows.length?'':lang==='en'?'No published cases yet.':'Belum ada kasus yang dipublikasikan.';for(const [i,r] of rows.entries()){const a=node('article');if(!reduce.matches&&current==='cases'){a.classList.add('progressive-in');a.style.setProperty('--step',Math.min(i,6)*50+'ms')}if(r.cover_path)a.append(imageFor(r.cover_path,tr(r,'title')));const cat=caseData.categories.find(x=>x.id===r.category_id);if(cat)a.append(node('small',tr(cat,'name')));a.append(node('h2',tr(r,'title')),node('p',tr(r,'description')));const details=node('details');details.append(node('summary',lang==='en'?'View documentation':'Lihat dokumentasi'));details.addEventListener('toggle',async()=>{if(!details.open||details.dataset.loaded)return;details.dataset.loaded='1';try{const c=await client(),q=await c.from('case_images').select('file_path,caption_en,caption_id,sort_order').eq('case_id',r.id).order('sort_order');if(q.error)throw q.error;if(seq!==renderGeneration)return;if(showDocs(details,r,q.data||[]))return;for(const p of q.data||[]){const fig=node('figure');fig.append(imageFor(p.file_path,tr(p,'caption')||'Clinical documentation'),node('figcaption',tr(p,'caption')));details.append(fig)}if(!q.data?.length)details.append(node('p',lang==='en'?'No additional images.':'Tidak ada foto tambahan.'))}catch(e){delete details.dataset.loaded;details.append(node('p','Unable to load images.'))}});a.append(details);host.append(a)}}
+function renderCases(){if(!caseData)return;const seq=++renderGeneration,host=$(cases,'#case-grid'),filter=$(cases,'#filter').value;host.replaceChildren();const rows=caseData.rows.filter(r=>!filter||r.category_id===filter);bilingual($(cases,'#heading'),'Clinical Cases.','Kasus Klinis.');bilingual($(cases,'#lead'),'Selected clinical documentation and treatment outcomes.','Dokumentasi klinis dan hasil perawatan pilihan.');$(cases,'#case-status').textContent=rows.length?'':lang==='en'?'No published cases yet.':'Belum ada kasus yang dipublikasikan.';for(const [i,r] of rows.entries()){const a=node('article');if(!reduce.matches&&current==='cases'){a.classList.add('progressive-in');a.style.setProperty('--step',Math.min(i,6)*50+'ms')}if(r.documentation_layout==='pair'&&r.case_images?.length===2){renderPair(a,r,i);host.append(a);continue}if(r.cover_path)a.append(imageFor(r.cover_path,tr(r,'title')));const cat=caseData.categories.find(x=>x.id===r.category_id);if(cat)a.append(node('small',tr(cat,'name')));a.append(node('h2',tr(r,'title')),node('p',tr(r,'description')));const details=node('details');details.append(node('summary',lang==='en'?'View documentation':'Lihat dokumentasi'));details.addEventListener('toggle',async()=>{if(!details.open||details.dataset.loaded)return;details.dataset.loaded='1';try{const c=await client(),q=await c.from('case_images').select('file_path,caption_en,caption_id,sort_order').eq('case_id',r.id).order('sort_order');if(q.error)throw q.error;if(seq!==renderGeneration)return;if(showDocs(details,r,q.data||[]))return;for(const p of q.data||[]){const fig=node('figure');fig.append(imageFor(p.file_path,tr(p,'caption')||'Clinical documentation'),node('figcaption',tr(p,'caption')));details.append(fig)}if(!q.data?.length)details.append(node('p',lang==='en'?'No additional images.':'Tidak ada foto tambahan.'))}catch(e){delete details.dataset.loaded;details.append(node('p','Unable to load images.'))}});a.append(details);host.append(a)}}
 $(cases,'#filter').onchange=renderCases;
 translations();history.replaceState({route:current},'',location.href);show(current,{scroll:false});loadContact();refreshProfile();loadCases();

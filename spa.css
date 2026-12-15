@@ -50,3 +50,12 @@ main[data-view]:focus{outline:none}
 
 /* Compact icon-only home contact links */
 #contact .contact-links a{display:inline-flex;align-items:center;justify-content:center;width:46px;height:46px;padding:0;border-radius:12px;color:var(--accent);transition:transform .22s var(--motion-ease),background-color .22s,color .22s}#contact .contact-links a svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}#contact .contact-links a:hover{background:var(--accent);color:var(--bg);transform:translateY(-2px)}#contact .contact-links a:active{transform:scale(.94)}#contact .contact-links a:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+
+#case-grid article.photo-pair{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,1.5vw,18px);padding:0;border:0;background:none;box-shadow:none;align-items:start}
+#case-grid .photo-pair figure{margin:0;position:relative;overflow:hidden;border-radius:16px;background:var(--sage);aspect-ratio:16/9}
+#case-grid .photo-pair img{display:block;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity .22s ease}
+#case-grid .photo-pair img.ready{opacity:1}
+#case-grid .photo-pair figcaption{position:absolute;top:10px;left:10px;background:#fffffff0;color:#284c3b;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;border-radius:30px;padding:6px 11px}
+.photo-pair button{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);cursor:pointer}
+@media(max-width:600px){#case-grid article.photo-pair{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#case-grid .photo-pair img{transition:none}}
