@@ -1,9 +1,10 @@
+import {mountEditor} from './profile-editor.js';
 import {SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY} from './supabase-config.js';
 const $=id=>document.getElementById(id);
 const form=$('login'), workspace=$('workspace'), logout=$('logout'), status=$('status'), submit=form.querySelector('button');
 function message(s,error=false){status.textContent=s;status.dataset.error=String(error)}
-let client, busy=false;
-function render(signed,admin){form.hidden=signed;workspace.hidden=!admin;logout.hidden=!signed;if(!admin)$('account').textContent=''}
+let client, busy=false, editor=null;
+function render(signed,admin){form.hidden=signed;workspace.hidden=!admin;logout.hidden=!signed;if(!admin){$('account').textContent='';editor?.dispose();editor=null;$('profile-editor').replaceChildren()}}
 async function check(){
  render(false,false);form.hidden=true;
  const {data:{session},error:sessionError}=await client.auth.getSession();
@@ -14,7 +15,7 @@ async function check(){
  const {data,error:roleError}=await client.from('access_permissions').select('role').eq('user_id',user.id).eq('role','admin').maybeSingle();
  if(roleError){render(true,false);message('Verifikasi hak akses gagal. Silakan logout dan coba lagi.',true);return}
  if(!data){render(true,false);message('Akun ini tidak memiliki akses admin.',true);return}
- render(true,true);$('account').textContent=user.email||'';message('Login berhasil. Hak akses admin terverifikasi.');
+ render(true,true);$('account').textContent=user.email||'';message('Login berhasil. Hak akses admin terverifikasi.');if(!editor)editor=mountEditor($('profile-editor'),client);
 }
 async function run(fn){if(busy)return;busy=true;submit.disabled=true;logout.disabled=true;try{await fn()}catch(e){workspace.hidden=true;message('Terjadi gangguan koneksi atau sesi. Muat ulang halaman dan coba lagi.',true)}finally{busy=false;submit.disabled=false;logout.disabled=false}}
 form.addEventListener('submit',e=>{e.preventDefault();run(async()=>{message('Memeriksa akun...');const {error}=await client.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value});$('password').value='';if(error){message('Login gagal. Periksa email dan password akun admin.',true);return}await check()})});
