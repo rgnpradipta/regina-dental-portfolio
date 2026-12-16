@@ -111,36 +111,24 @@ const normalize=s=>s.trim().toLocaleLowerCase().replace(/[.!]$/,'');
 function exact(text,from){const i=from==='id'?0:1;const pair=dentalPairs.find(p=>normalize(p[i])===normalize(text));return pair?pair[1-i]:null}
 let translating=false;
 function targets(from,to){const out=[];for(const k of ['title','description']){const source=f.elements[k+'_'+from],dest=f.elements[k+'_'+to];if(source.value.trim())out.push({value:source.value.trim(),old:dest.value,max:dest.maxLength,set:v=>dest.value=v})}const cat=$('category-'+from),dest=$('category-'+to);if(cat.value.trim())out.push({value:cat.value.trim(),old:dest.value,max:dest.maxLength,set:v=>dest.value=v});for(const p of photos){const key='caption_'+to,source=p['caption_'+from]||'';if(source.trim())out.push({value:source.trim(),old:p[key]||'',max:250,set:v=>p[key]=v})}return out}
-function mobileTranslator(report){
- const worker=new Worker('./translate-worker.js?v=57',{type:'module'});let seq=0;
- return {translate(text,from,to){return new Promise((resolve,reject)=>{
- const id=++seq;let timeout;
- const cleanup=()=>{clearTimeout(timeout);worker.removeEventListener('message',onMessage);worker.removeEventListener('error',onError)};
- const arm=()=>{clearTimeout(timeout);timeout=setTimeout(()=>{cleanup();reject(Error('Model tidak merespons.'))},180000)};
- const onError=()=>{cleanup();reject(Error('Model gagal dimuat.'))};
- const onMessage=e=>{if(e.data?.id!==id)return;if(e.data.progress){report(e.data.progress);arm();return}cleanup();if(e.data.error)reject(Error(e.data.error));else resolve(e.data.value)};
- worker.addEventListener('message',onMessage);worker.addEventListener('error',onError);arm();worker.postMessage({id,text,from,to});
- })},destroy(){worker.terminate()}};
-}
+function desktopTranslationAvailable(){return !/iPhone|iPad|iPod|Android/i.test(navigator.userAgent)&&!(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)&&typeof self.Translator?.create==='function'}
 async function translateJobs(jobs,from,to,report){
- let translator,mobile,nativeUnavailable=false,mobileUnavailable=false,applied=0;const remaining=[];
- try{for(const j of jobs){
- let value=exact(j.value,from);
- if(value===null&&!nativeUnavailable){try{if(!self.Translator)throw Error('unsupported');translator??=await self.Translator.create({sourceLanguage:from,targetLanguage:to});value=await translator.translate(j.value)}catch{nativeUnavailable=true}}
- if(value===null&&!mobileUnavailable){try{report('Menerjemahkan '+(applied+remaining.length+1)+' / '+jobs.length+' di perangkat…');mobile??=mobileTranslator(report);value=await mobile.translate(j.value,from,to)}catch{mobileUnavailable=true;mobile?.destroy();mobile=null}}
- if(value?.trim()&&(!(j.max>0)||value.length<=j.max)){j.set(value);applied++}else remaining.push(j);
- }}finally{translator?.destroy();mobile?.destroy()}
- if(!remaining.length){report(applied+' kolom diterjemahkan. Periksa hasilnya.');return applied}
- report(applied+' kolom diterjemahkan; '+remaining.length+' perlu penerjemah tambahan.');
- const dlg=$('translation-fallback'),src=$('translation-source'),dst=$('translation-result'),status=$('translation-status');
- src.value='Translate the following de-identified dental portfolio text from '+from+' to '+to+'. Use professional dental terminology, do not invent facts. Return only a JSON array of strings in the same order. Respect character limits. Input: '+JSON.stringify(remaining.map(j=>({text:j.value,max:j.max})));
- dst.value='';status.textContent='Salin hanya jika teks sudah bebas identitas pasien. Tidak ada teks yang dikirim otomatis.';
- $('translation-copy').onclick=async()=>{try{await navigator.clipboard.writeText(src.value);status.textContent='Teks disalin.'}catch{src.focus();src.select();status.textContent='Pilih Salin dari menu perangkat.'}};
- $('translation-close').onclick=()=>dlg.close();
- $('translation-apply').onclick=()=>{try{const raw=dst.value.trim().replace(/^\x60\x60\x60(?:json)?\s*/i,'').replace(/\s*\x60\x60\x60$/,'');const arr=JSON.parse(raw);if(!Array.isArray(arr)||arr.length!==remaining.length||arr.some((v,i)=>typeof v!=='string'||!v.trim()||(remaining[i].max>0&&v.length>remaining[i].max)))throw Error('Jumlah hasil atau panjang teks tidak sesuai.');remaining.forEach((j,i)=>j.set(arr[i]));applied+=arr.length;dlg.close()}catch(e){status.textContent='Hasil belum bisa diterapkan: '+e.message}};
- dlg.showModal();await new Promise(resolve=>dlg.addEventListener('close',resolve,{once:true}));src.value=dst.value='';report(applied+' kolom diterjemahkan; '+(jobs.length-applied)+' masih perlu diisi. Periksa hasilnya.');return applied;
+ if(!desktopTranslationAvailable()){report('Auto Translate hanya tersedia di Chrome desktop yang mendukung. Di HP, isi kolom bahasa secara manual.');return 0}
+ let translator,applied=0;
+ try{
+ const results=[];
+ if(jobs.some(j=>exact(j.value,from)===null)){
+ const options={sourceLanguage:from,targetLanguage:to};
+ if(await self.Translator.availability(options)==='unavailable')throw Error('Model bahasa tidak tersedia di browser ini.');
+ report('Menyiapkan penerjemah Chrome desktop…');
+ translator=await self.Translator.create({...options,monitor(m){m.addEventListener('downloadprogress',e=>report('Menyiapkan model '+Math.round(e.loaded*100)+'%'))}});
+ }
+ for(const [i,j] of jobs.entries()){report('Menerjemahkan '+(i+1)+' / '+jobs.length+'…');const value=exact(j.value,from)??await translator.translate(j.value);if(!value?.trim()||(j.max>0&&value.length>j.max))throw Error('Hasil kosong atau melebihi batas kolom.');results.push(value)}
+ jobs.forEach((j,i)=>j.set(results[i]));applied=results.length;report(applied+' kolom diterjemahkan. Periksa hasilnya sebelum menyimpan.');
+ }catch(e){report('Terjemahan belum berhasil: '+fail(e)+' Isi asli tetap aman.')}finally{translator?.destroy()}
+ return applied;
 }
-async function translateAll(from,to){if(busy||translating)return;const jobs=targets(from,to);const overwrite=$('translate-overwrite').checked;if(overwrite&&jobs.some(j=>j.old.trim())&&!confirm('Ganti isi terjemahan yang sudah ada?'))return;const pending=jobs.filter(j=>overwrite||!j.old.trim());if(!pending.length){say('Isi bahasa sumber atau cek kolom tujuan.');return}translating=busy=true;fields.disabled=true;try{await translateJobs(pending,from,to,t=>{say(t);$('translate-status').textContent=t});dirty=true;renderPhotos()}catch(e){say(fail(e))}finally{translating=busy=false;fields.disabled=false}}
+async function translateAll(from,to){if(busy||translating)return;if(!desktopTranslationAvailable()){$('translate-status').textContent='Auto Translate hanya tersedia di Chrome desktop yang mendukung. Isi manual jika menggunakan HP.';return;}const jobs=targets(from,to);const overwrite=$('translate-overwrite').checked;if(overwrite&&jobs.some(j=>j.old.trim())&&!confirm('Ganti isi terjemahan yang sudah ada?'))return;const pending=jobs.filter(j=>overwrite||!j.old.trim());if(!pending.length){say('Isi bahasa sumber atau cek kolom tujuan.');return}translating=busy=true;fields.disabled=true;try{await translateJobs(pending,from,to,t=>{say(t);$('translate-status').textContent=t});dirty=true;renderPhotos()}catch(e){say(fail(e))}finally{translating=busy=false;fields.disabled=false}}
 $('translate-en').onclick=()=>translateAll('id','en');$('translate-id').onclick=()=>translateAll('en','id');
 
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue=''}});
