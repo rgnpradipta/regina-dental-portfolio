@@ -1,0 +1,4 @@
+// Non-destructive crop: normalized position within the available overflow.
+export function cropSettings(v){const o=typeof v==='string'?{path:v}:v||{};const clamp=(n,min,max,d)=>Number.isFinite(Number(n))&&n!=null?Math.max(min,Math.min(max,Number(n))):d;return {path:typeof o.path==='string'?o.path:'',zoom:clamp(o.zoom,1,4,1),x:clamp(o.x,0,100,50),y:clamp(o.y,0,100,50)}}
+export function cropGeometry(w,h,v){const c=cropSettings(v),r=16/9,base=Math.max(r/w,1/h)*c.zoom,iw=w*base,ih=h*base;return {width:iw/r*100,height:ih*100,left:-(iw-r)/r*c.x,top:-(ih-1)*c.y}}
+export function applyHighlightCrop(img,v){if(!img.naturalWidth||!img.naturalHeight)return;const g=cropGeometry(img.naturalWidth,img.naturalHeight,v);for(const k of ['width','height','left','top'])img.style[k]=g[k]+'%';img.style.right='auto';img.style.bottom='auto';img.style.objectFit='fill';}
