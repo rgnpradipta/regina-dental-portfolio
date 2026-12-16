@@ -190,21 +190,21 @@ function showDocs(host,r,photos){
 function groupByProcedure(rows){
  const groups=new Map();
  for(const row of rows){
+  const normalize=s=>String(s||'').normalize('NFKC').replace(/[\u200b-\u200d\ufeff]/g,'').trim().replace(/\s+/g,' ').toLowerCase().replace(/[.!]+$/,'').trim();
   const name=(row.title_en||row.title_id||'').trim().replace(/\s+/g,' ');
-  const key=name.toLowerCase().replace(/[.!]$/,'');
-  const wisdom=/^wisdom (tooth|teeth) extraction$/.test(key)||/^extraction of wisdom teeth( \(odontectomy\))?$/.test(key);
-  const simple=/^simple (tooth |teeth )?extraction$/.test(key);
-  const id=[row.category_id,wisdom?'wisdom tooth extraction':simple?'simple tooth extraction':key].join('|');
+  const en=normalize(row.title_en),idn=normalize(row.title_id),key=en||idn;
+  const wisdom=/^(?:wisdom (?:tooth|teeth) extraction|extraction of wisdom (?:tooth|teeth))(?: \(odontectomy\))?$/.test(en)||/^(?:pencabutan gigi bungsu|ekstraksi gigi bungsu)$/.test(idn);
+  const simple=/^simple (?:tooth |teeth )?extraction$/.test(en)||/^(?:pencabutan|ekstraksi) gigi biasa$/.test(idn);
+  const kind=wisdom?'wisdom':simple?'simple':'other';
+  // Explicit procedure families share a rail even when category differs.
+  const id=kind==='other'?'other|'+row.category_id+'|'+key:kind;
   const title=wisdom?(lang==='en'?'Wisdom Tooth Extraction':'Pencabutan Gigi Bungsu'):simple?(lang==='en'?'Simple Tooth Extraction':'Pencabutan Gigi Biasa'):(tr(row,'title')||name);
-  if(!groups.has(id))groups.set(id,{title,rows:[],kind:wisdom?'wisdom':simple?'simple':'other',category:row.category_id});
+  if(!groups.has(id))groups.set(id,{title,rows:[],kind,category:row.category_id});
   groups.get(id).rows.push(row);
  }
  const result=[...groups.values()];
- for(const g of [...result]){
-  if(g.kind!=='simple')continue;
-  const w=result.find(x=>x.category===g.category&&x.kind==='wisdom');
-  if(w){result.splice(result.indexOf(g),1);result.splice(result.indexOf(w)+1,0,g)}
- }
+ const w=result.find(g=>g.kind==='wisdom'),s=result.find(g=>g.kind==='simple');
+ if(w&&s){result.splice(result.indexOf(s),1);result.splice(result.indexOf(w)+1,0,s)}
  return result;
 }
 function procedureRow(host,group){
