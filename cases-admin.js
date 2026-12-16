@@ -94,12 +94,33 @@ drop.addEventListener('drop',e=>{e.preventDefault();clearDrag();addFiles([...e.d
 window.addEventListener('dragover',e=>{if(isFileDrag(e))e.preventDefault()});
 window.addEventListener('drop',e=>{if(isFileDrag(e))e.preventDefault();clearDrag()});
 function reset(){clearPhotos();current=null;f.reset();layoutHelp();$('form-title').textContent='Tambah kasus';dirty=false;renderPhotos()}
-async function list(){const rows=assert(await c.from('clinical_cases').select('id,title_en,title_id,status,featured,sort_order').order('sort_order').order('created_at',{ascending:false}));for(const lang of ['en','id']){
+let caseListRows=[],caseListCategories=[],caseListOpen=new Set(),caseListInitialized=false;
+function renderCaseList(){
+ const host=$('list'),q=$('case-search').value.trim().toLocaleLowerCase('id'),status=$('case-status-filter').value;
+ const groups=new Map(caseListCategories.map(x=>[x.id,{name:x.name_id||x.name_en,rows:[]}]));
+ for(const row of caseListRows){const key=row.category_id||'none';if(!groups.has(key))groups.set(key,{name:key==='none'?'Tanpa kategori':'Kategori lainnya',rows:[]});groups.get(key).rows.push(row)}
+ host.replaceChildren();let shown=0;
+ for(const [key,g] of groups){const matches=g.rows.filter(r=>(!status||r.status===status)&&(!q||[r.title_en,r.title_id,g.name].some(v=>String(v||'').toLocaleLowerCase('id').includes(q))));if(!matches.length)continue;shown+=matches.length;
+ const d=document.createElement('details');d.className='case-category';d.open=!!q||!!status||caseListOpen.has(key);
+ const summary=document.createElement('summary'),name=document.createElement('strong'),count=document.createElement('span');name.textContent=g.name;count.className='category-count';count.textContent=matches.length+' kasus';summary.append(name,count);d.append(summary);
+ d.ontoggle=()=>{if(!q&&!status){if(d.open)caseListOpen.add(key);else caseListOpen.delete(key)}};
+ for(const row of matches){const el=document.createElement('div');el.className='case-row';const title=document.createElement('b');title.textContent=row.title_id||row.title_en;const meta=document.createElement('small');meta.textContent='Urutan '+row.sort_order+' · '+({published:'Published',draft:'Draft',private:'Private'}[row.status]||row.status)+(row.featured?' · Featured':'');const btn=document.createElement('button');btn.type='button';btn.textContent='Edit';btn.onclick=()=>{if(!busy&&(!dirty||confirm('Buang perubahan yang belum disimpan?')))edit(row.id).then(()=>{$('form-title').scrollIntoView({block:'center',behavior:'smooth'})}).catch(e=>say(fail(e)))};el.append(title,meta,btn);d.append(el)}host.append(d)
+ }
+ $('count').textContent=(shown===caseListRows.length?shown:shown+' / '+caseListRows.length)+' kasus';if(!shown){const p=document.createElement('p');p.className='hint';p.textContent='Tidak ada kasus yang cocok.';host.append(p)}
+}
+$('case-search').addEventListener('input',renderCaseList);$('case-status-filter').addEventListener('change',renderCaseList);
+$('case-expand').onclick=()=>{for(const d of $('list').querySelectorAll('details'))d.open=true};
+$('case-collapse').onclick=()=>{for(const d of $('list').querySelectorAll('details'))d.open=false};
+async function list(){const rows=assert(await c.from('clinical_cases').select('id,title_en,title_id,status,featured,sort_order,category_id').order('sort_order').order('created_at',{ascending:false}));for(const lang of ['en','id']){
  const hints=$('titles-'+lang);
  hints.replaceChildren();
  const choices=lang==='en'?['Wisdom Tooth Extraction','Simple Tooth Extraction']:['Pencabutan Gigi Bungsu','Pencabutan Gigi Biasa'];
  for(const name of [...choices,...rows.map(r=>r['title_'+lang])])if(name&&![...hints.options].some(o=>o.value.toLowerCase()===name.toLowerCase()))hints.append(new Option(name,name));
-}$('count').textContent=rows.length+' kasus';$('list').replaceChildren();for(const row of rows){const el=document.createElement('div');el.className='case-row';const title=document.createElement('b');title.textContent=row.title_id||row.title_en;const meta=document.createElement('small');meta.textContent=row.status+(row.featured?' · Featured':'');const b=document.createElement('button');b.textContent='Edit';b.onclick=()=>{if(!busy&&(!dirty||confirm('Buang perubahan yang belum disimpan?')))edit(row.id).catch(e=>say(fail(e)))};el.append(title,meta,b);$('list').append(el)}}
+}
+ caseListRows=rows;caseListCategories=assert(await c.from('categories').select('id,name_en,name_id').order('sort_order'));
+ if(!caseListInitialized){caseListInitialized=true;const first=rows[0];if(first)caseListOpen.add(first.category_id||'none')}
+ renderCaseList();
+}
 async function edit(id){fields.disabled=true;try{reset();current=assert(await c.from('clinical_cases').select('*').eq('id',id).single());for(const k of keys)f.elements[k].value=current[k]??'';layoutHelp();f.elements.featured.checked=!!current.featured;f.elements.sort_order.value=current.sort_order||0;$('deidentified').checked=!!current.publication_confirmed;const rows=assert(await c.from('case_images').select('*').eq('case_id',id).order('sort_order'));for(const p of rows){const signed=await bucket().createSignedUrl(p.file_path,300);photos.push({...p,url:signed.data?.signedUrl,cover:p.file_path===current.cover_path})}if(photos.length&&!photos.some(p=>p.cover))photos[0].cover=true;$('form-title').textContent='Edit kasus';renderPhotos();dirty=false;say('Siap diedit.')}finally{fields.disabled=false}}
 $('new').onclick=()=>{if(!dirty||confirm('Buang perubahan?'))reset()};f.addEventListener('input',()=>dirty=true);
 $('add-category').onclick=async()=>{try{const en=$('category-en').value.trim(),id=$('category-id').value.trim();if(!en)throw Error('Isi kategori EN.');const r=assert(await c.from('categories').insert({name_en:en,name_id:id,status:'published'}).select('id').single());await categories();$('category').value=r.id;$('category-en').value='';$('category-id').value='';say('Kategori ditambahkan.')}catch(e){say(fail(e))}};
