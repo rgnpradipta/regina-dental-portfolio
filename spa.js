@@ -27,7 +27,7 @@ window.addEventListener('popstate',()=>show(route(location.href)||'home',{scroll
 const home=views.find(v=>v.dataset.view==='home'),cases=views.find(v=>v.dataset.view==='cases'),cv=views.find(v=>v.dataset.view==='cv'),contact=views.find(v=>v.dataset.view==='contact');
 const node=(tag,t)=>{const e=document.createElement(tag);if(t)e.textContent=t;return e},bilingual=(el,en,id)=>{el.dataset.en=en||'';el.dataset.id=id||en||'';el.textContent=el.dataset[lang];return el};
 const track=$(home,'#track');$(home,'#prev').onclick=()=>track.scrollBy({left:-track.clientWidth*.48,behavior:reduce.matches?'instant':'smooth'});$(home,'#next').onclick=()=>track.scrollBy({left:track.clientWidth*.48,behavior:reduce.matches?'instant':'smooth'});
-for(const [en,id] of [['Restorative','Restorasi'],['Prosthodontics','Prostodonsia'],['Endodontics','Endodonsia'],['Preventive','Preventif']]){const a=node('a');a.className='case';a.href='cases.html';const art=node('div');art.className='art';art.innerHTML='<svg viewBox="0 0 100 85"><path d="M20 13 Q34 0 50 12 Q68 0 80 13 Q95 35 75 54 L68 76 Q62 86 55 68 L50 50 L44 68 Q37 86 31 76 L25 54 Q5 35 20 13Z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';a.append(art,bilingual(node('b'),en,id));track.append(a)}
+for(const [en,id] of [['Restorative','Restorasi'],['Prosthodontics','Prostodonsia'],['Conservative Dentistry','Konservasi Gigi'],['Preventive','Preventif']]){const a=node('a');a.className='case';a.href='cases.html';const art=node('div');art.className='art';art.innerHTML='<svg viewBox="0 0 100 85"><path d="M20 13 Q34 0 50 12 Q68 0 80 13 Q95 35 75 54 L68 76 Q62 86 55 68 L50 50 L44 68 Q37 86 31 76 L25 54 Q5 35 20 13Z" fill="none" stroke="currentColor" stroke-width="2"/></svg>';a.append(art,bilingual(node('b'),en,id));track.append(a)}
 let clientPromise,profilePromise,profileTime=0,casePromise,caseData=null,contactPromise,settings={};
 function client(){if(!clientPromise)clientPromise=import('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.89.0/+esm').then(({createClient})=>createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false,storageKey:'portfolio-public-readonly'}})).catch(e=>{clientPromise=null;throw e});return clientPromise}
 async function signed(bucket,path){if(!path)return '';const c=await client(),r=await c.storage.from(bucket).createSignedUrl(path,300);return r.data?.signedUrl||''}
@@ -60,7 +60,51 @@ function photoURLFor(path){
  request.then(url=>{if(!url&&photoRequests.get(path)?.request===request)photoRequests.delete(path)});
  return request;
 }
+function renderRevealPreview(article,row,index,firstInGroup){
+ const en=lang==='en',photos=[...row.case_images].sort((a,b)=>a.sort_order-b.sort_order),extra=photos.length===3;
+ const labels=en?['Before','After']:['Sebelum','Sesudah'];
+ const cover=node('button');cover.type='button';cover.className='rp-static-cover';
+ cover.setAttribute('aria-label',en?'View before and after comparison':'Lihat perbandingan sebelum dan sesudah');
+ const stage=node('div');stage.className='rp-static-stage';
+ const img=node('img');img.alt=labels[0];img.decoding='async';if(firstInGroup)img.fetchPriority='high';else img.loading='lazy';
+ const tag=node('span',labels[0]);tag.className='rp-label';
+ const expand=node('span','↗');expand.className='rp-expand';
+ stage.append(img,tag,expand);const foot=node('div');foot.className='rp-static-foot';foot.append(node('strong',en?'View comparison ↗':'Lihat perbandingan ↗'),node('small',photos.length+(en?' photos':' foto')));cover.append(stage,foot);article.append(cover);article.classList.add('rp-preview-card');
+ async function fill(host,p,image,visibleLabel){
+  const old=host.querySelector('.rp-local-stamp');old?.remove();
+  const url=await photoURLFor(p.file_path);if(!url)throw Error('Photo unavailable');image.src=url;await image.decode();
+  if(!p.file_path.endsWith('-rp.jpg')){const mark=node('canvas');mark.className='rp-local-stamp';mark.width=1280;mark.height=720;stampRP(mark.getContext('2d'),1280,720);host.append(mark)}
+  image.classList.add('ready');if(visibleLabel)visibleLabel.hidden=false;
+ }
+ let coverPending=false;
+ async function loadCover(){if(coverPending||img.classList.contains('ready'))return;coverPending=true;try{await fill(stage,photos[0],img)}catch{tag.textContent=en?'Photo unavailable':'Foto belum tersedia'}finally{coverPending=false}}
+ if(firstInGroup&&current==='cases'||!('IntersectionObserver' in window))loadCover();else{const obs=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting)){obs.disconnect();loadCover()}},{rootMargin:'900px'});obs.observe(cover)}
+ cover.onclick=()=>{
+  const modal=node('dialog');modal.className='rp-light rp-reveal-modal';modal.setAttribute('aria-label',tr(row,'title'));
+  const close=node('button','×');close.type='button';close.className='rp-close';close.setAttribute('aria-label',en?'Close':'Tutup');close.onclick=()=>modal.close();
+  const title=node('h3',tr(row,'title')),compare=node('div');compare.className='rp-modal-frame';
+  const layers=photos.slice(0,2).map((p,i)=>{const layer=node('div');layer.className='rp-layer';const picture=node('img');picture.alt=labels[i];layer.append(picture);compare.append(layer);return {layer,picture,p}});
+  const range=makeReveal(compare,labels);range.disabled=true;
+  for(let i=0;i<2;i++){const label=node('span',labels[i]);label.className='rp-modal-label '+(i?'after':'before');compare.append(label)}
+  const extraStage=node('div');extraStage.className='rp-modal-frame rp-modal-extra';extraStage.hidden=true;const extraImg=node('img');extraImg.alt=en?'Additional documentation':'Dokumentasi tambahan';extraStage.append(extraImg);
+  const info=node('div');info.className='rp-modal-info';info.setAttribute('aria-live','polite');
+  const status=node('small',en?'Loading photos…':'Memuat foto…');status.setAttribute('role','status');
+  modal.append(close,title,compare);if(extra)modal.append(extraStage);modal.append(status,info);
+  let page=0,extraReady=false,extraPending=false,compareReady=false,comparePending=false;
+  const back=node('button','←'),next=node('button','→'),count=node('span','1 / 2');back.type=next.type='button';back.setAttribute('aria-label',en?'Comparison':'Perbandingan');next.setAttribute('aria-label',en?'Extra photo':'Foto tambahan');
+  function captions(){info.replaceChildren();const ids=page?[2]:[0,1];for(const i of ids){const text=tr(photos[i],'caption')||photos[i].caption_id||'';if(text){const block=node('div');block.append(node('strong',i===2?(en?'Additional documentation':'Dokumentasi tambahan'):labels[i]),node('p',text));info.append(block)}}}
+  async function loadComparison(){if(comparePending||compareReady)return;comparePending=true;status.textContent=en?'Loading photos…':'Memuat foto…';try{await Promise.all(layers.map(x=>fill(x.layer,x.p,x.picture)));compareReady=true;range.disabled=false;if(page===0)status.textContent=''}catch{if(page===0)status.textContent=en?'Could not load comparison. Tap to retry.':'Gagal memuat perbandingan. Ketuk untuk mencoba lagi.'}finally{comparePending=false}}
+  async function loadExtra(){if(extraReady||extraPending)return;extraPending=true;status.textContent=en?'Loading photo…':'Memuat foto…';try{await fill(extraStage,photos[2],extraImg);extraReady=true;if(page===1)status.textContent=''}catch{if(page===1)status.textContent=en?'Could not load photo. Tap to retry.':'Gagal memuat foto. Ketuk untuk mencoba lagi.'}finally{extraPending=false}}
+  status.onclick=()=>page?loadExtra():loadComparison();
+  function show(n){page=n;compare.hidden=n===1;extraStage.hidden=n===0;back.disabled=n===0;next.disabled=n===1;count.textContent=(n+1)+' / 2';status.textContent='';captions();if(n===1)loadExtra();else loadComparison()}
+  if(extra){const nav=node('div');nav.className='rp-switch';nav.append(back,count,next);modal.append(nav);back.onclick=()=>show(0);next.onclick=()=>show(1)}
+  modal.onclick=e=>{if(e.target===modal){const b=modal.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)modal.close()}};
+  modal.onclose=()=>{modal.remove();cover.focus({preventScroll:true})};
+  document.body.append(modal);modal.showModal();show(0);
+ };
+}
 function renderPair(article,row,index,firstInGroup=false){
+ if(['slider','slider_extra'].includes(row.documentation_layout))return renderRevealPreview(article,row,index,firstInGroup);
  const type=row.documentation_layout,en=lang==='en',extra=type==='slider_extra',labels=en?['Before','After']:['Sebelum','Sesudah'];if(extra)labels.push(en?'Extra Photo':'Foto Tambahan');
  const photos=[...row.case_images].sort((a,b)=>a.sort_order-b.sort_order);
 
@@ -238,7 +282,7 @@ function procedureRow(host,group){
  head.append(position,prev,next);
  rail.tabIndex=0;rail.setAttribute('role','group');rail.setAttribute('aria-label',group.title);
  let active=0,target=0,timer;
- const step=()=>rail.clientWidth+16;
+ const step=()=>{const first=rail.firstElementChild;return (first?.getBoundingClientRect().width||rail.clientWidth)+16};
  function paint(i){
   active=i;position.textContent=(i+1)+' / '+count;
   prev.disabled=i===0;next.disabled=i===count-1;
