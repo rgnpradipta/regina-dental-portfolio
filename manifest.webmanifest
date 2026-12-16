@@ -1,0 +1,25 @@
+{
+  "id": "./",
+  "name": "Regina Pradipta · Dental Portfolio",
+  "short_name": "Regina",
+  "description": "Dental portfolio of drg. Regina Pradipta",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#F4ECE1",
+  "theme_color": "#F4ECE1",
+  "icons": [
+    {
+      "src": "rp-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "rp-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
