@@ -27,7 +27,7 @@ export function distribute(rows,items){
   const [r,i]=slots.shift();r.pics[i]=item;
  }
 }
-export function mountBatch({c,isAdmin,assert,cleanImage,openCrop,exact,list,blocked}){
+export function mountBatch({c,isAdmin,assert,cleanImage,openCrop,exact,translateJobs,list,blocked}){
  const root=$('many'),fields=$('batch-fields'),single=document.querySelector('#work .layout'),input=$('batch-input'),consent=$('batch-consent');
  const rows=[];let locked=false,base=0,swap=null;
  const say=t=>$('batch-message').textContent=t;
@@ -145,34 +145,7 @@ export function mountBatch({c,isAdmin,assert,cleanImage,openCrop,exact,list,bloc
   })
  }
 
- function translate(group,from,to){
-  run(async()=>{
-   const jobs=[];
-   for(const r of group.filter(x=>!x.started)){
-    for(const obj of [r,...r.pics.filter(Boolean)]){
-     const key=obj===r?'title_':'caption_',source=obj[key+from].trim();
-     if(source&&!obj[key+to].trim())jobs.push({obj,key,source});
-    }
-   }
-   if(!jobs.length)return say('Isi bahasa sumber terlebih dahulu. Kolom yang sudah terisi tidak ditimpa.');
-   let translator;
-   try{
-    let skipped=0;
-    for(const [i,j] of jobs.entries()){
-     say('Menerjemahkan '+(i+1)+' / '+jobs.length);
-     let value=exact(j.source,from);
-     if(value===null){
-      if(!self.Translator)throw Error('Terjemahan lokal tidak tersedia. Gunakan Chrome yang mendukung penerjemah atau isi manual.');
-      translator??=await self.Translator.create({sourceLanguage:from,targetLanguage:to});
-      value=await translator.translate(j.source);
-     }
-     if(value?.trim()&&value.length<=(j.key==='title_'?180:250))j.obj[j.key+to]=value;
-     else skipped++;
-    }
-    say('Periksa terjemahan sebelum menyimpan.'+(skipped?' '+skipped+' kolom perlu diisi manual.':''));
-   }finally{translator?.destroy();draw()}
-  })
- }
+ function translate(group,from,to){run(async()=>{const jobs=[];for(const r of group.filter(x=>!x.started)){for(const obj of [r,...r.pics.filter(Boolean)]){const key=obj===r?'title_':'caption_',value=obj[key+from].trim();if(value&&!obj[key+to].trim())jobs.push({value,max:key==='title_'?180:250,set:v=>obj[key+to]=v})}}if(!jobs.length)return say('Isi bahasa sumber terlebih dahulu.');try{await translateJobs(jobs,from,to,say)}finally{draw()}})}
  $('batch-id').onclick=()=>translate(rows,'id','en');$('batch-en').onclick=()=>translate(rows,'en','id');
  $('batch-close').onclick=()=>$('batch-dialog').close();
  $('batch-preview').onclick=()=>{
