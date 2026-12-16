@@ -103,3 +103,14 @@ body:has(.rp-light[open]){overflow:hidden}
 
 #case-grid .rp-pair-portrait .rp-soft-fill{position:absolute;inset:-14%;background-size:cover;background-position:center;filter:blur(15px) brightness(.92);pointer-events:none}
 #case-grid .rp-shot.rp-pair-portrait img{width:72%;left:14%;right:auto;object-position:50% 51%;mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent);-webkit-mask-image:linear-gradient(to right,transparent,#000 5%,#000 95%,transparent)}
+
+/* Uniform clinical documentation frames: match a Twin Frame photo, not a full-width banner. */
+#case-grid .rp-box .rp-tray.rp-compare,#case-grid .rp-box .rp-extra-stage,#case-grid .rp-stack .rp-tray{width:calc((100% - 14px)/2);max-width:none;margin:0 auto;aspect-ratio:16/9;box-sizing:border-box}
+#case-grid .rp-extra-stage{position:relative;overflow:hidden;border-radius:16px;background:var(--sage)}
+#case-grid .rp-extra-stage[hidden],#case-grid .rp-tray[hidden]{display:none!important}
+#case-grid .rp-slider .rp-extra-stage .rp-shot{position:relative;inset:auto;aspect-ratio:16/9;height:100%;width:100%;border-radius:16px}
+#case-grid .rp-extra-stage .rp-shot .rp-label,#case-grid .rp-extra-stage .rp-shot .rp-expand{display:grid}
+#case-grid .rp-slider .rp-shot img,#case-grid .rp-stack .rp-shot img{object-fit:contain}
+#case-grid .rp-switch{align-items:center}
+#case-grid .proc-rail>article:not(.rp-box)>img,#case-grid .proc-rail>article:not(.rp-box) figure img{display:block;width:calc((100% - 14px)/2);height:auto;aspect-ratio:16/9;object-fit:contain;margin-inline:auto;background:var(--sage)}
+@media(max-width:600px){#case-grid .rp-box .rp-tray.rp-compare,#case-grid .rp-box .rp-extra-stage,#case-grid .rp-stack .rp-tray,#case-grid .proc-rail>article:not(.rp-box)>img,#case-grid .proc-rail>article:not(.rp-box) figure img{width:100%;max-width:none}}
