@@ -8,7 +8,10 @@ const previewRange=makeReveal(preview,['Sebelum','Sesudah']);
 previewRange.addEventListener('input',e=>e.stopPropagation());
 f.addEventListener('reset',()=>{preview.style.setProperty('--split','50%');previewRange.value=50;previewRange.oninput()});
 function previewSlider(){
- preview.hidden=layout.value!=='slider'||photos.length!==2||!photos.every(p=>p.url);
+ const extra=layout.value==='slider_extra',valid=(layout.value==='slider'&&photos.length===2||extra&&photos.length===3)&&photos.every(p=>p.url);
+ preview.hidden=!valid;$('extra-preview-nav').hidden=!(valid&&extra);$('extra-preview').hidden=true;
+ $('extra-preview-next').disabled=false;$('extra-preview-back').disabled=true;
+ if(valid&&extra)$('extra-preview-img').src=photos[2].url;
  if(!preview.hidden)preview.querySelectorAll('img').forEach((pic,i)=>{if(pic.src!==photos[i].url)pic.src=photos[i].url});
 }
 function layoutHelp(){
@@ -17,6 +20,7 @@ function layoutHelp(){
  classic:'Semua foto ditampilkan berurutan.',
  pair:'Dua foto berdampingan dalam bingkai terang.',
  stack:'Dua foto bertumpuk. Pengunjung dapat memilih Before atau After.',
+ slider_extra:'Foto 1 = Before, foto 2 = After, foto 3 = dokumentasi tambahan. Klik panah kanan untuk melihat foto ketiga.',
  slider:'Gunakan dua foto dengan sudut dan rasio sama, lalu geser garis untuk membandingkan.',
  timeline:'Susun foto sesuai tahapan. Isi caption EN dan ID sebagai nama tahap.',
  carousel:'Susun foto sesuai urutan geser. Gunakan minimal 2 foto.',
@@ -26,7 +30,9 @@ function layoutHelp(){
  if(['pair','stack','slider'].includes(layout.value))$('layout-help').textContent+=' Foto 1 = Before, foto 2 = After. Judul EN yang sama dalam satu kategori tampil di satu baris geser. Isi deskripsi popup pada masing-masing foto.';
 }
 for(const b of document.querySelectorAll('[data-design]'))b.onclick=()=>{layout.value=b.dataset.design;dirty=true;layoutHelp()};
-layout.onchange=layoutHelp;layoutHelp();
+$('extra-preview-next').onclick=()=>{preview.hidden=true;$('extra-preview').hidden=false;$('extra-preview-next').disabled=true;$('extra-preview-back').disabled=false};
+ $('extra-preview-back').onclick=()=>{preview.hidden=false;$('extra-preview').hidden=true;$('extra-preview-next').disabled=false;$('extra-preview-back').disabled=true};
+ layout.onchange=layoutHelp;layoutHelp();
 const say=t=>notice.textContent=t;const fail=e=>e?.message||'Koneksi gagal';const bucket=()=>c.storage.from('clinical-photos');
 function assert(r){if(r.error)throw r.error;return r.data}
 async function categories(){const rows=assert(await c.from('categories').select('id,name_en,name_id').order('sort_order'));const select=$('category'),old=select.value;select.replaceChildren(new Option('Tanpa kategori',''));for(const r of rows)select.add(new Option(r.name_en+(r.name_id?' / '+r.name_id:''),r.id));select.value=old}
@@ -51,7 +57,7 @@ async function openCrop(p,onApply=renderPhotos,onError=say){
  ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);
  $('crop-percent').textContent=Math.round(z*100)+'%';
  }
- const defaultRatio=onApply!==renderPhotos||['pair','stack','slider'].includes(layout.value)?String(16/9):'original';function resetCrop(){z=1;cx=cy=.5;zoom.value='1';ratio.value=defaultRatio;draw()}
+ const defaultRatio=onApply!==renderPhotos||['pair','stack','slider','slider_extra'].includes(layout.value)?String(16/9):'original';function resetCrop(){z=1;cx=cy=.5;zoom.value='1';ratio.value=defaultRatio;draw()}
  ratio.value=p.cropState?.ratio||defaultRatio;z=p.cropState?.z||1;cx=p.cropState?.cx??.5;cy=p.cropState?.cy??.5;zoom.value=String(z);
  zoom.oninput=()=>{z=Number(zoom.value);draw()};ratio.onchange=()=>{draw()};
  $('crop-minus').onclick=()=>{z=Math.max(1,z-.1);zoom.value=String(z);draw()};
@@ -101,6 +107,7 @@ async function cleanImage(file){const url=URL.createObjectURL(file);try{const im
  stampRP(ctx,canvas.width,canvas.height);
  return await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Konversi foto gagal')),'image/jpeg',.92))}finally{URL.revokeObjectURL(url)}}
 f.onsubmit=async e=>{e.preventDefault();if(busy)return;const patch={};for(const k of keys)patch[k]=f.elements[k].value.trim();patch.category_id=patch.category_id||null;patch.featured=f.elements.featured.checked;patch.sort_order=Number(f.elements.sort_order.value)||0;patch.publication_confirmed=$('deidentified').checked;if(patch.status==='published'&&layout.value!=='classic'){
+ if(layout.value==='slider_extra'&&photos.length!==3)return say('Reveal Slider + Extra Photo membutuhkan tepat tiga foto.');
  if(['pair','stack','slider'].includes(layout.value)&&photos.length!==2)return say('Layout ini membutuhkan tepat dua foto. Pilih layout lain untuk mempertahankan semua foto.');
  if(photos.length<(layout.value==='single'?1:2))return say('Tambahkan foto sesuai layout atau pilih Single Image untuk satu foto.');
 }if(!patch.title_en){say('Judul EN wajib diisi.');return}if((photos.some(p=>p.file)||patch.status==='published')&&!patch.publication_confirmed){say('Konfirmasi anonimisasi dan izin wajib.');return}if(patch.status==='published'&&!confirm('Publikasikan dokumentasi yang sudah dianonimkan dan diizinkan?'))return;busy=true;fields.disabled=true;let caseId=current?.id;try{if(!await isAdmin(c))throw Error('Login admin ulang.');const draft={...patch,status:'draft',featured:false};if(caseId)assert(await c.from('clinical_cases').update(draft).eq('id',caseId).select('id').single());else{const r=assert(await c.from('clinical_cases').insert(draft).select('id').single());caseId=r.id;current=r}for(let i=0;i<photos.length;i++){const p=photos[i];if(p.file){say('Mengunggah foto '+(i+1)+' / '+photos.length);const path=caseId+'/'+crypto.randomUUID()+'-rp.jpg';const blob=await cleanImage(p.file);if(blob.size>10485760)throw Error('Foto setelah kompresi melebihi batas penyimpanan 10 MiB. Kurangi resolusi foto.');assert(await bucket().upload(path,blob,{contentType:'image/jpeg',upsert:false,cacheControl:'60'}));let r;try{r=assert(await c.from('case_images').insert({case_id:caseId,file_path:path,caption_en:p.caption_en,caption_id:p.caption_id,sort_order:i}).select('id').single())}catch(e){throw Error('Foto terunggah tetapi metadata gagal disimpan: '+fail(e))}p.id=r.id;p.file_path=path;p.file=null}else assert(await c.from('case_images').update({caption_en:p.caption_en,caption_id:p.caption_id,sort_order:i}).eq('id',p.id).eq('case_id',caseId).select('id').single())}const existing=assert(await c.from('case_images').select('id,file_path').eq('case_id',caseId));for(const old of existing.filter(x=>!photos.some(p=>p.id===x.id)))assert(await c.from('case_images').delete().eq('id',old.id));patch.cover_path=(photos.find(p=>p.cover)||photos[0])?.file_path||null;assert(await c.from('clinical_cases').update(patch).eq('id',caseId).select('id').single());dirty=false;await edit(caseId);await list();say('Kasus berhasil disimpan.')}catch(e){say('Gagal menyelesaikan: '+fail(e)+'. Jika kasus sudah dibuat, tersimpan sebagai draft.');await list().catch(()=>{})}finally{busy=false;fields.disabled=false}};
