@@ -49,32 +49,53 @@ async function openCrop(p,onApply=renderPhotos,onError=say){
  const source=p.cropSource||p.file||assert(await bucket().download(p.file_path));
  sourceURL=URL.createObjectURL(source);im.src=sourceURL;await im.decode();
  let z=1,cx=.5,cy=.5,sw=0,sh=0,sx=0,sy=0;
+ // Signed orthogonal matrix in screen coordinates; compose each edit in visible orientation.
+ let matrix=[1,0,0,1];
+ if(Array.isArray(p.cropState?.matrix)&&p.cropState.matrix.length===4)matrix=p.cropState.matrix.slice();
+ const oriented=document.createElement('canvas'),ox=oriented.getContext('2d');
+ function orient(){
+ const [a,b,c,d]=matrix,w=im.naturalWidth,h=im.naturalHeight,scale=Math.min(1,2400/Math.max(w,h));
+ const iw=Math.max(1,Math.round(w*scale)),ih=Math.max(1,Math.round(h*scale));
+ oriented.width=Math.abs(a)*iw+Math.abs(c)*ih;oriented.height=Math.abs(b)*iw+Math.abs(d)*ih;
+ ox.setTransform(a,b,c,d,oriented.width/2,oriented.height/2);
+ ox.drawImage(im,-iw/2,-ih/2,iw,ih);ox.setTransform(1,0,0,1,0,0);
+ }
+ function transform(m){
+ const [a,b,c,d]=matrix,[e,f,g,h]=m,px=cx-.5,py=cy-.5;
+ matrix=[e*a+g*b,f*a+h*b,e*c+g*d,f*c+h*d];cx=.5+e*px+g*py;cy=.5+f*px+h*py;
+ drag=null;orient();draw();
+ }
+ orient();
+ $('crop-rotate-left').onclick=()=>transform([0,-1,1,0]);
+ $('crop-rotate-right').onclick=()=>transform([0,1,-1,0]);
+ $('crop-flip-h').onclick=()=>transform([-1,0,0,1]);
+ $('crop-flip-v').onclick=()=>transform([1,0,0,-1]);
  function draw(){
- const w=im.naturalWidth,h=im.naturalHeight,r=ratio.value==='original'?w/h:Number(ratio.value);
+ const w=oriented.width,h=oriented.height,r=ratio.value==='original'?w/h:Number(ratio.value);
  const baseW=Math.min(w,h*r),baseH=baseW/r;sw=baseW/z;sh=baseH/z;
  sx=Math.max(0,Math.min(w-sw,cx*w-sw/2));sy=Math.max(0,Math.min(h-sh,cy*h-sh/2));cx=(sx+sw/2)/w;cy=(sy+sh/2)/h;
  cv.width=Math.max(1,Math.round(Math.min(720,460*r)));cv.height=Math.max(1,Math.round(cv.width/r));
- ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(im,sx,sy,sw,sh,0,0,cv.width,cv.height);
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(oriented,sx,sy,sw,sh,0,0,cv.width,cv.height);
  $('crop-percent').textContent=Math.round(z*100)+'%';
  }
- const defaultRatio=onApply!==renderPhotos||['pair','stack','slider','slider_extra'].includes(layout.value)?String(16/9):'original';function resetCrop(){z=1;cx=cy=.5;zoom.value='1';ratio.value=defaultRatio;draw()}
+ const defaultRatio=onApply!==renderPhotos||['pair','stack','slider','slider_extra'].includes(layout.value)?String(16/9):'original';function resetCrop(){matrix=[1,0,0,1];orient();z=1;cx=cy=.5;zoom.value='1';ratio.value=defaultRatio;draw()}
  ratio.value=p.cropState?.ratio||defaultRatio;z=p.cropState?.z||1;cx=p.cropState?.cx??.5;cy=p.cropState?.cy??.5;zoom.value=String(z);
  zoom.oninput=()=>{z=Number(zoom.value);draw()};ratio.onchange=()=>{draw()};
  $('crop-minus').onclick=()=>{z=Math.max(1,z-.1);zoom.value=String(z);draw()};
  $('crop-plus').onclick=()=>{z=Math.min(4,z+.1);zoom.value=String(z);draw()};
  $('crop-reset').onclick=resetCrop;
  cv.onpointerdown=e=>{if(!active)return;cv.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,cx,cy,id:e.pointerId}};
- cv.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;const b=cv.getBoundingClientRect();cx=drag.cx-(e.clientX-drag.x)/b.width*sw/im.naturalWidth;cy=drag.cy-(e.clientY-drag.y)/b.height*sh/im.naturalHeight;draw()};
+ cv.onpointermove=e=>{if(!drag||drag.id!==e.pointerId)return;const b=cv.getBoundingClientRect();cx=drag.cx-(e.clientX-drag.x)/b.width*sw/oriented.width;cy=drag.cy-(e.clientY-drag.y)/b.height*sh/oriented.height;draw()};
  cv.onpointerup=cv.onpointercancel=cv.onlostpointercapture=()=>{drag=null};
- cv.onkeydown=e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;e.preventDefault();cx+=d[0]*sw/im.naturalWidth*.04;cy+=d[1]*sh/im.naturalHeight*.04;draw()};
+ cv.onkeydown=e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;e.preventDefault();cx+=d[0]*sw/oriented.width*.04;cy+=d[1]*sh/oriented.height*.04;draw()};
  $('crop-cancel').onclick=()=>dlg.close();
- msg.textContent='Geser foto untuk menentukan area crop. Zoom minimum menampilkan area terluas sesuai rasio.';
+ msg.textContent='Putar atau balik foto, lalu geser untuk menentukan crop. Flip mengubah orientasi kiri/kanan atau atas/bawah; periksa agar dokumentasi klinis tidak menyesatkan.';
  $('crop-apply').disabled=false;
  $('crop-apply').onclick=async()=>{if(!active)return;$('crop-apply').disabled=true;$('crop-cancel').disabled=true;try{
  const out=document.createElement('canvas'),scale=Math.min(1,2400/Math.max(sw,sh));out.width=Math.max(1,Math.round(sw*scale));out.height=Math.max(1,Math.round(sh*scale));
- const oc=out.getContext('2d');oc.fillStyle='#fff';oc.fillRect(0,0,out.width,out.height);oc.drawImage(im,sx,sy,sw,sh,0,0,out.width,out.height);
+ const oc=out.getContext('2d');oc.fillStyle='#fff';oc.fillRect(0,0,out.width,out.height);oc.drawImage(oriented,sx,sy,sw,sh,0,0,out.width,out.height);
  const blob=await new Promise((resolve,reject)=>out.toBlob(b=>b?resolve(b):reject(Error('Crop gagal')),'image/jpeg',.96));
- const newURL=URL.createObjectURL(blob);if(p.url?.startsWith('blob:'))URL.revokeObjectURL(p.url);p.cropSource=source;p.cropState={ratio:ratio.value,z,cx,cy};p.file=blob;p.url=newURL;if(onApply===renderPhotos)dirty=true;dlg.close();onApply();
+ const newURL=URL.createObjectURL(blob);if(p.url?.startsWith('blob:'))URL.revokeObjectURL(p.url);p.cropSource=source;p.cropState={ratio:ratio.value,z,cx,cy,matrix:matrix.slice()};p.file=blob;p.url=newURL;if(onApply===renderPhotos)dirty=true;dlg.close();onApply();
  }catch(e){msg.textContent=fail(e)}finally{$('crop-apply').disabled=false;$('crop-cancel').disabled=false}};
  dlg.oncancel=e=>{if($('crop-apply').disabled)e.preventDefault()};
  dlg.showModal();active=true;draw();await new Promise(resolve=>dlg.addEventListener('close',resolve,{once:true}));
