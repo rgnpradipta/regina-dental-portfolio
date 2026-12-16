@@ -111,13 +111,25 @@ const normalize=s=>s.trim().toLocaleLowerCase().replace(/[.!]$/,'');
 function exact(text,from){const i=from==='id'?0:1;const pair=dentalPairs.find(p=>normalize(p[i])===normalize(text));return pair?pair[1-i]:null}
 let translating=false;
 function targets(from,to){const out=[];for(const k of ['title','description']){const source=f.elements[k+'_'+from],dest=f.elements[k+'_'+to];if(source.value.trim())out.push({value:source.value.trim(),old:dest.value,max:dest.maxLength,set:v=>dest.value=v})}const cat=$('category-'+from),dest=$('category-'+to);if(cat.value.trim())out.push({value:cat.value.trim(),old:dest.value,max:dest.maxLength,set:v=>dest.value=v});for(const p of photos){const key='caption_'+to,source=p['caption_'+from]||'';if(source.trim())out.push({value:source.trim(),old:p[key]||'',max:250,set:v=>p[key]=v})}return out}
+function mobileTranslator(report){
+ const worker=new Worker('./translate-worker.js?v=57',{type:'module'});let seq=0;
+ return {translate(text,from,to){return new Promise((resolve,reject)=>{
+ const id=++seq;let timeout;
+ const cleanup=()=>{clearTimeout(timeout);worker.removeEventListener('message',onMessage);worker.removeEventListener('error',onError)};
+ const arm=()=>{clearTimeout(timeout);timeout=setTimeout(()=>{cleanup();reject(Error('Model tidak merespons.'))},180000)};
+ const onError=()=>{cleanup();reject(Error('Model gagal dimuat.'))};
+ const onMessage=e=>{if(e.data?.id!==id)return;if(e.data.progress){report(e.data.progress);arm();return}cleanup();if(e.data.error)reject(Error(e.data.error));else resolve(e.data.value)};
+ worker.addEventListener('message',onMessage);worker.addEventListener('error',onError);arm();worker.postMessage({id,text,from,to});
+ })},destroy(){worker.terminate()}};
+}
 async function translateJobs(jobs,from,to,report){
- let translator,unavailable=false,applied=0;const remaining=[];
+ let translator,mobile,nativeUnavailable=false,mobileUnavailable=false,applied=0;const remaining=[];
  try{for(const j of jobs){
  let value=exact(j.value,from);
- if(value===null&&!unavailable){try{if(!self.Translator)throw Error('unsupported');translator??=await self.Translator.create({sourceLanguage:from,targetLanguage:to});value=await translator.translate(j.value)}catch{unavailable=true}}
+ if(value===null&&!nativeUnavailable){try{if(!self.Translator)throw Error('unsupported');translator??=await self.Translator.create({sourceLanguage:from,targetLanguage:to});value=await translator.translate(j.value)}catch{nativeUnavailable=true}}
+ if(value===null&&!mobileUnavailable){try{report('Menerjemahkan '+(applied+remaining.length+1)+' / '+jobs.length+' di perangkat…');mobile??=mobileTranslator(report);value=await mobile.translate(j.value,from,to)}catch{mobileUnavailable=true;mobile?.destroy();mobile=null}}
  if(value?.trim()&&(!(j.max>0)||value.length<=j.max)){j.set(value);applied++}else remaining.push(j);
- }}finally{translator?.destroy()}
+ }}finally{translator?.destroy();mobile?.destroy()}
  if(!remaining.length){report(applied+' kolom diterjemahkan. Periksa hasilnya.');return applied}
  report(applied+' kolom diterjemahkan; '+remaining.length+' perlu penerjemah tambahan.');
  const dlg=$('translation-fallback'),src=$('translation-source'),dst=$('translation-result'),status=$('translation-status');
