@@ -1,0 +1,39 @@
+/* Editorial photo mounts and full-width copyright strip */
+@media screen {
+ main[data-view] {
+  --mount:clamp(6px,.76vw,12px);
+  --taupe:#c2aa95;
+  --espresso:#422f29;
+  padding-bottom:0;
+ }
+ body.dark main[data-view]{--taupe:#896e59}
+ main[data-view=home] #track.clinical-highlights .highlight-case,
+ main[data-view=cases] #case-grid .proc-rail>article.rp-box {
+  background:none;border:0;border-radius:0;box-shadow:none;
+  padding:0 var(--mount) var(--mount) 0;
+ }
+ main[data-view=cases] #case-grid .proc-rail{border-radius:0}
+ main[data-view=cases] #case-grid .rp-pair .rp-tray{gap:calc(var(--mount) + 12px)}
+ main[data-view=home] #track.clinical-highlights .highlight-case .art,
+ main[data-view=cases] #case-grid .rp-pair .rp-shot,
+ main[data-view=cases] #case-grid .rp-static-stage,
+ main[data-view=cases] #case-grid .rp-stack .rp-shot.top-card {
+  border-radius:0;
+  box-shadow:var(--mount) var(--mount) 0 var(--taupe);
+ }
+ main[data-view=home] #track .highlight-body,
+ main[data-view=cases] #case-grid .rp-static-foot{padding:calc(var(--mount) + 10px) 0 0}
+ main[data-view=home] #track .highlight-body b{font:400 clamp(16px,1.4vw,22px)/1.2 Georgia,serif}
+ main[data-view=home] #cases>a.primary{background:var(--espresso);color:#fff6ed;border-radius:99px}
+ main[data-view]>.public-footer {
+  margin-top:clamp(30px,4vw,64px);padding:24px 0;
+  border:0;background:var(--espresso);color:#f5e8db;
+  box-shadow:0 0 0 100vmax var(--espresso);
+  clip-path:inset(0 -100vmax);
+ }
+ .public-footer .admin-icon{color:#e5cfbc}
+ .public-footer .admin-icon:hover{color:white}
+ @media(max-width:600px){
+  main[data-view]>.public-footer{padding:18px 0 calc(100px + env(safe-area-inset-bottom,0px))}
+ }
+}
